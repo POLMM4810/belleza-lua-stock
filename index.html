@@ -1092,7 +1092,7 @@ function leerFormIngreso() {
   // Recuadro oculto (no es su primera hoja): si sigue siendo la misma clienta, se conserva lo que tuviera; si es otra, se quita
   else d.origenCli = FC.orig && claveCli(d.clienta) === FC.cliOrig ? FC.orig : null;
   const hojaB = !!($("iB") && $("iB").checked); // hoja B (efectivo sin factura): nº 0
-  if (hojaB) { d.num = 0; d.hojaB = true; }
+  if (hojaB) { d.num = 0; d.hojaB = true; d.clienta = null; d.origenCli = null; } // hoja B: sin clienta (no es una persona)
   if (!d.num && !hojaB) return [null, "Falta el nº de hoja"];
   if (!validISO(d.fecha)) return [null, "Fecha no válida"];
   if (!(d.total > 0)) return [null, "Falta el total"];
@@ -1222,7 +1222,10 @@ function editIngreso(id) {
 }
 
 document.addEventListener("change", (e) => {
-  if (e.target && e.target.id === "iB" && $("iNum")) { $("iNum").disabled = e.target.checked; if (e.target.checked) $("iNum").value = ""; }
+  if (e.target && e.target.id === "iB" && $("iNum")) {
+    $("iNum").disabled = e.target.checked; if (e.target.checked) $("iNum").value = "";
+    if (e.target.checked && $("iCli")) { $("iCli").value = ""; $("iCli").dispatchEvent(new Event("input", { bubbles: true })); } // la hoja B va sin clienta
+  }
 });
 function hojaManual(preset) {
   const d = preset || { num: siguienteNum(), fecha: hoyISO() };
@@ -1506,7 +1509,7 @@ function buscarGastos(q) {
 const LETRA_DEF = 565.37; // letra de la máquina (Expert Jet): sin factura, se paga cada mes
 function importeLetra() { const v = S.cfg.fijo_letra; return v === undefined || v === null ? LETRA_DEF : (Number(v) || 0); }
 // Se pagan casi todos los meses: si un mes ya cerrado no tiene ninguno apuntado, se avisa (y sale en amarillo en el Excel anual)
-const ESPERADOS = ["TELÉFONO", "SUM UP"];
+const ESPERADOS = ["TELÉFONO", "SUM UP", "SEGURIDAD SOCIAL"]; // se pagan todos los meses: si un mes cerrado no tiene, se avisa
 const mesesApp = () => { const d = (S.cfg.historico && S.cfg.historico.desde) || "2026-11", out = [], hoy = hoyISO().slice(0, 7); let [y, m] = [+d.slice(0, 4), +d.slice(5, 7)];
   for (let ym = d; ym <= hoy; m === 12 ? (y++, m = 1) : m++, ym = `${y}-${String(m).padStart(2, "0")}`) out.push(ym); return out; };
 /* Apunta sola la letra de la máquina cada mes (desde que empieza la app), salvo que ya haya una o se borrara a propósito */
