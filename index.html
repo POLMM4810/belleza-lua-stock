@@ -1463,10 +1463,10 @@ async function guardarDocGasto(key, c) {
   } catch (e) { console.error(e); toast("Gasto guardado, pero la factura no se pudo guardar"); }
 }
 async function verDocGasto(docId) {
-  if (!$("gDocBox")) return;
+  const box = $("gDocBox"); if (!box) return; // la caja de ESTE gasto (si se abre otro mientras carga, no se mezcla)
   try {
     const v = (await db.ref("fotos/" + docId).once("value")).val() || {};
-    const box = $("gDocBox"); if (!box) return; // ya se cerró
+    if (!box.isConnected) return; // ya se cerró
     if (typeof v.img === "string" && v.img.startsWith("data:image/jpeg;base64,")) {
       const img = document.createElement("img"); img.className = "foto"; img.alt = "Factura"; img.src = v.img;
       img.onclick = () => { img.style.maxHeight = img.style.maxHeight ? "" : "none"; }; // toca para verla en grande
@@ -1478,7 +1478,7 @@ async function verDocGasto(docId) {
       a.href = URL.createObjectURL(new Blob([u8], { type: "application/pdf" })); a.textContent = "📄 Ver la factura (PDF)";
       box.replaceWith(a);
     } else box.textContent = "La factura de este gasto ya no está guardada.";
-  } catch (e) { console.error(e); if ($("gDocBox")) $("gDocBox").textContent = "No se pudo cargar la factura."; }
+  } catch (e) { console.error(e); if (box.isConnected) box.textContent = "No se pudo cargar la factura."; }
 }
 function editGasto(id) {
   const x = S.gastos[id]; if (!x) return;
