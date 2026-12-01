@@ -159,6 +159,12 @@ La clave de IA y el histórico se conservan si la copia no los trae. Los usuario
 - La app no guarda las fotos: conserva el talonario y las facturas originales.
 - Los proveedores no reconocidos de serie se aprenden al guardar la primera factura (Ajustes → Proveedores aprendidos).
 
+## Gastos fijos y facturas que faltan
+- **Letra de la máquina** (sin factura, se paga cada mes): la app la apunta sola el día 1 de cada mes, desde que empieza la app, como gasto «LETRA MÁQUINA» marcado *fijo, sin factura*. El importe se cambia en **Ajustes → Letra de la máquina** (vacío = ya no se paga). Si ese mes ya hay una letra apuntada, no la duplica. Si se borra a propósito, no vuelve a apuntarla ese mes. Cuenta en Gastos, Resumen, Excel anual y en la lista del ZIP de la gestoría («sin factura (pago fijo)», sin marcar como falta).
+- **Gastos de cada mes** (teléfono/internet y comisiones de SumUp): si un mes cerrado no tiene ninguno apuntado, **Gastos** lo avisa («Falta apuntar: …»).
+- **Facturas que faltan**: Gastos avisa de los gastos sin la factura guardada (sin 📄). En el **Excel anual → GASTOS POR CATEGORÍA**, esas casillas salen en **amarillo fuerte**, y EMPIEZA AQUÍ lista qué falta.
+- **NIF de Declarando**: si no hay ninguno guardado, propone la serie `FSAAAA-0001`. Escribe el primero una vez (p. ej. `FS2026-0041`) y la app sigue la serie los meses siguientes.
+
 ## Hojas B, láser y cremas
 - **Hoja B** (efectivo sin factura): `origen` «B», nº 0 y sin clienta. Cuenta como ingreso, pero **nunca como factura**: en el Excel de ingresos va a la columna B (TOTAL B), sumada al último grupo de su día (o al anterior si ese día no hay facturas). Base e IVA se calculan solo con lo facturado.
 - **Láser**: tratamiento propio en la hoja. «Depilación láser» = lo cobrado en las hojas con tratamiento Láser, sin contar cremas ni colonias. Sale en Ingresos, en Resumen, en el Excel del mes («DEPILACIÓN LÁSER» y total en azul) y en el Excel anual (MES A MES).

@@ -252,7 +252,7 @@
   function modelo(o, year) {
     var H = o.hist || {}, desde = H.desde || "0000-00", now = o.nowKey;
     var hy = (H.anios || {})[String(year)] || null;
-    var M = { year: year, meses: [], ing: [], gas: [], cat: {}, catAnual: null, sinCat: [], gastosApp: [], cremas: [], colonias: [], laser: [] };
+    var M = { year: year, meses: [], ing: [], gas: [], cat: {}, catAnual: null, sinCat: [], gastosApp: [], cremas: [], colonias: [], laser: [], falta: {}, faltaTxt: [] };
     CATS.forEach(function (c) { M.cat[c[0]] = []; });
     for (var m = 0; m < 12; m++) {
       var key = year + "-" + pad(m + 1);
@@ -281,6 +281,12 @@
         gasM.forEach(function (g) { var k = catDeGasto(g); M.cat[k][m] = r2((M.cat[k][m] || 0) + (Number(g.total) || 0)); });
         M.sinCat[m] = 0;
         M.gastosApp = M.gastosApp.concat(gasM);
+        // Falta factura: gastos sin documento guardado (menos los fijos, que no tienen) y gastos de cada mes sin apuntar (meses cerrados)
+        var marca = function (k, txt) { (M.falta[k] = M.falta[k] || [])[m] = true; M.faltaTxt.push(MESES_C[m] + ": " + txt); };
+        gasM.forEach(function (g) { if (!g.docId && !g.fijo && (o.sinFactura || []).indexOf(g.categoria) < 0) marca(catDeGasto(g), (g.proveedor || g.categoria || "gasto") + " sin factura"); });
+        if (key < now && mes.datos && (!o.inicioApp || key >= o.inicioApp)) (o.esperados || []).forEach(function (c) {
+          if (!gasM.some(function (g) { return g.categoria === c; })) marca(DESDE_APP[c] || "OTROS NO FACTURA", String(c).toLowerCase() + " sin apuntar");
+        });
         if (!mes.datos) { M.ing[m] = null; M.gas[m] = null; M.sinCat[m] = null; M.cremas[m] = M.colonias[m] = M.laser[m] = null; }
       } else {
         M.ing[m] = null; M.gas[m] = null; M.sinCat[m] = null; CATS.forEach(function (c) { M.cat[c[0]][m] = null; });
@@ -319,7 +325,7 @@
       head: ST.s({ b: 1, c: "FFFFFF", fill: C.rosa, h: "center", wrap: 1 }), headL: ST.s({ b: 1, c: "FFFFFF", fill: C.rosa, h: "left", ind: 1, wrap: 1 }),
       sect: ST.s({ b: 1, c: C.rosa, fill: C.sect, ind: 1 }), sectN: ST.s({ b: 1, c: C.rosa, fill: C.sect, nf: EUR }), sectP: ST.s({ b: 1, c: C.rosa, fill: C.sect, nf: PCT }),
       label: ST.s({ c: C.ink, ind: 1, bd: "b", bc: "EEE7EA" }), labelB: ST.s({ b: 1, c: C.ink, ind: 1, bd: "t", bc: C.line, fill: "F5EEF1" }),
-      in: ST.s({ c: C.blue, nf: EUR, bd: "b", bc: "EEE7EA" }), f: ST.s({ c: "000000", nf: EUR, bd: "b", bc: "EEE7EA" }), fB: ST.s({ b: 1, c: "000000", nf: EUR, bd: "t", bc: C.line, fill: "F5EEF1" }),
+      in: ST.s({ c: C.blue, nf: EUR, bd: "b", bc: "EEE7EA" }), inF: ST.s({ b: 1, c: C.blue, nf: EUR, fill: "FFE066", bd: "lrtb", bc: "D4A017" }), f: ST.s({ c: "000000", nf: EUR, bd: "b", bc: "EEE7EA" }), fB: ST.s({ b: 1, c: "000000", nf: EUR, bd: "t", bc: C.line, fill: "F5EEF1" }),
       pct: ST.s({ c: "000000", nf: PCT, h: "center", bd: "b", bc: "EEE7EA" }), pctS: ST.s({ c: "000000", nf: PCTS, h: "center", bd: "b", bc: "EEE7EA" }), pctB: ST.s({ b: 1, c: "000000", nf: PCT, h: "center", bd: "t", bc: C.line, fill: "F5EEF1" }),
       fuente: ST.s({ sz: 8, c: C.muted, h: "center", bd: "b", bc: "EEE7EA" }),
       kpiL: ST.s({ c: C.ink, ind: 1, bd: "b", bc: "E5E7EB", v: "center" }), kpiV: ST.s({ b: 1, sz: 13, c: "000000", nf: EUR, bd: "b", bc: "E5E7EB", h: "right" }),
@@ -398,7 +404,7 @@
       cs.forEach(function (c) {
         var vals = M.cat[c[0]];
         G.put(gr, 1, c[1], S.label);
-        for (var m = 0; m < 12; m++) G.put(gr, 2 + m, vals[m], S.in);
+        for (var m = 0; m < 12; m++) G.put(gr, 2 + m, vals[m], M.falta[c[0]] && M.falta[c[0]][m] ? S.inF : S.in);
         var t = r2(sum(vals));
         G.put(gr, 14, t, S.fB, "SUM(B" + gr + ":M" + gr + ")");
         G.put(gr, 15, nDatos ? t / nDatos : null, S.f, nDatos ? "N" + gr + "/" + nDatos : null);
@@ -586,6 +592,7 @@
     E.put(er, 1, "Número azul", ST.s({ b: 1, c: C.blue })); E.put(er, 2, "Dato que viene de la app o de tu Excel antiguo.", S.txt); er++;
     E.put(er, 1, "Número negro", ST.s({ b: 1, c: "000000" })); E.put(er, 2, "Cálculo hecho por el Excel (no hace falta tocarlo).", S.txt); er++;
     E.put(er, 1, "Casilla amarilla", S.input); E.put(er, 2, "Lo único que se puede cambiar a mano (los días de trabajo al mes).", S.txt); er++;
+    E.put(er, 1, "Amarillo fuerte", S.inF); E.put(er, 2, "En GASTOS POR CATEGORÍA: falta una factura de ese mes (gasto sin la factura guardada, o teléfono / SumUp sin apuntar).", S.txt); E.heights[er] = 30; er++;
     E.put(er, 1, "Rojo", ST.s({ b: 1, c: "9B1C1C", fill: "FDE2E2" })); E.put(er, 2, "Beneficio negativo o menos que el año anterior.", S.txt); er += 2;
     E.put(er, 1, "Cómo se actualiza", S.h2); er++;
     ["1. En la app: pestaña Resumen → elegir el año con las flechas → «Actualizar Excel anual».", "2. Guardar el archivo en Archivos (iPhone) o abrirlo con Excel. Sustituye al del mes anterior.", "3. Hazlo cada mes después de sacar el Excel de Declarando."].forEach(function (t) { E.put(er, 1, t, S.txt); E.merges.push("A" + er + ":C" + er); er++; });
@@ -597,6 +604,9 @@
     var huecos = []; ys.forEach(function (y) { Ymod[y].meses.forEach(function (x, i) { if (x.src === "hist" && !x.datos) huecos.push(MESES_C[i] + " " + y); }); });
     var deApp = []; ys.forEach(function (y) { Ymod[y].meses.forEach(function (x, i) { if (x.src === "app" && H.desde && x.key < H.desde) deApp.push(MESES_C[i] + " " + y); }); });
     if (deApp.length) { E.put(er, 1, "Meses que no estaban en el Excel antiguo y salen de la app: " + deApp.join(", ") + ".", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 30; er++; }
+    var ft = {}, fo = []; M.faltaTxt.forEach(function (t) { if (!ft[t]) fo.push(t); ft[t] = (ft[t] || 0) + 1; });
+    var fl = fo.map(function (t) { return ft[t] > 1 ? t + " ×" + ft[t] : t; });
+    if (fl.length) { E.put(er, 1, "Facturas que faltan en " + year + " (en amarillo en GASTOS POR CATEGORÍA): " + fl.slice(0, 30).join(" · ") + (fl.length > 30 ? "…" : "") + ".", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 58; er++; }
     if (huecos.length) { E.put(er, 1, "Meses sin datos en el Excel antiguo: " + huecos.join(", ") + ". Salen vacíos.", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 30; er++; }
     var difs = []; ys.forEach(function (y) { Ymod[y].sinCat.forEach(function (v, i) { if (v && Math.abs(v) >= 0.05 && Ymod[y].meses[i].src === "hist") difs.push(MESES_C[i] + " " + y + " (" + (v > 0 ? "+" : "") + String(v).replace(".", ",") + " €)"); }); });
     if (difs.length) { E.put(er, 1, "En tu Excel antiguo, el gasto total de algunos meses no coincide con la suma de sus categorías: " + difs.join(", ") + ". En GASTOS POR CATEGORÍA esa diferencia sale como «Sin clasificar» para que los totales sean los tuyos.", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 44; er++; }
