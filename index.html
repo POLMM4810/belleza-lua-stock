@@ -1460,6 +1460,7 @@ function formGasto(d, titulo, ctx) {
   return `<h2>${esc(titulo)}</h2>
     ${ctx && ctx.nombre ? `<div class="muted">${esc(ctx.nombre)}</div>` : ""}
     ${ctx && ctx.foto ? `<img class="foto" src="${ctx.foto}" alt="Factura">` : ""}
+    ${ctx && ctx.pdfUrl ? `<a class="btn sec full" style="margin:6px 0" target="_blank" rel="noopener" href="${ctx.pdfUrl}">📄 Ver la factura (PDF)</a>` : ""}
     ${ctx && ctx.docBox ? `<div id="gDocBox" class="muted" style="margin:6px 0">Cargando la factura…</div>` : ""}
     ${ctx && ctx.nota ? `<div class="warn" style="margin:6px 0">${esc(ctx.nota)}</div>` : ""}
     <label>Categoría</label><select id="gCat">${CATS.map((c) => `<option ${c === (d.categoria || "OTROS") ? "selected" : ""}>${c}</option>`).join("")}</select>
@@ -1635,6 +1636,8 @@ $("gasFiles").onchange = async (e) => {
         else if (!esPdf) item.doc = { img: (await comprimir(f, 1400, 0.65)).dataUrl };
       } catch (err) { console.error(err); }
       if (item.doc) item.docId = db.ref("fotos").push().key;
+      // Para verla en la pantalla de revisión (aunque pese más de 1,5 MB y no se vaya a guardar)
+      if (esPdf) try { item.pdfUrl = URL.createObjectURL(f); } catch (err) {}
       if (esPdf) {
         const lineas = await leerPdf(f);
         const texto = lineas.join("\n");
@@ -1688,7 +1691,8 @@ function revisarGasto(c) {
     <button class="btn full" style="margin-top:16px" id="gOk">Guardar${pend > 1 ? " y siguiente" : ""}</button>
     <button class="btn ghost full" style="margin-top:8px" id="gSkip">Descartar esta</button>`);
   enlazarCheck();
-  $("gSkip").onclick = () => { S.cola.shift(); revisarCola(); };
+  const soltarPdf = () => { if (c.pdfUrl) try { URL.revokeObjectURL(c.pdfUrl); } catch (e) {} };
+  $("gSkip").onclick = () => { soltarPdf(); S.cola.shift(); revisarCola(); };
   $("gOk").onclick = async () => {
     const [d, err] = leerFormGasto(); if (err) return toast(err);
     $("gOk").disabled = true;
@@ -1696,7 +1700,7 @@ function revisarGasto(c) {
       const key = await guardarGasto(null, d, c);
       if (!key) { $("gOk").disabled = false; return; }
       await guardarDocGasto(key, c);
-      S.colaN++; S.cola.shift(); revisarCola();
+      soltarPdf(); S.colaN++; S.cola.shift(); revisarCola();
     } catch (e) { console.error(e); toast("Error al guardar"); $("gOk").disabled = false; }
   };
 }
