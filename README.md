@@ -105,7 +105,7 @@ Al subir el PDF de una factura de Yodeyma, la pantalla de revisión ofrece **Dar
 - Para usar el escáner con una colonia: en Stock, abre la colonia → Editar datos del producto → escribe su código de barras.
 
 ## Facturas en PDF de proveedores
-- Se leen en el móvil sin IA: proveedor, NIF, nº, fecha, base, IVA, retención y total. Siempre hay pantalla de revisión antes de guardar.
+- Se leen en el móvil sin IA: proveedor, NIF, nº, fecha, base, IVA, retención y total. Siempre hay pantalla de revisión antes de guardar, con el botón **📄 Ver la factura (PDF)** para comparar los datos con el documento.
 - Reconoce de serie a los proveedores habituales (empresas): Germaine de Capuccini, Yodeyma, The Beauty Corner (Postquam), Factoría Cosmética, Estética Directo, Yosemite (láser), O2, la luz, AXA, SumUp, Declarando, Ubeira, Alcampo, Mercadona, Leroy Merlin, IKEA y otros. Los particulares (por ejemplo, el casero) se aprenden al guardar su primera factura con «Recordar este proveedor».
 - Abonos (facturas rectificativas) en negativo; facturas con suplidos sin IVA; importes con 4 decimales (O2).
 - Cuando la factura trae «TOTAL FACTURA» y «TOTAL A PAGAR» distintos (Germaine con bonificaciones o pagos a cuenta), se toma el total de la factura (base + IVA) y se avisa del importe a pagar.
