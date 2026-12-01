@@ -1378,7 +1378,7 @@ function renderGas() {
   show("gasCats", cats.length > 0);
   $("gasList").innerHTML = lista.length ? lista.map((x) => `<div class="item" data-id="${esc(x.id)}"><div class="t">
       <div class="d">${esc(x.proveedor || x.categoria)}</div>
-      <div class="m">${fCorta(x.fecha)} · ${esc(x.categoria)}${x.numero ? " · " + esc(x.numero) : ""}${x.stock ? " · stock ✓" : ""}</div></div>
+      <div class="m">${fCorta(x.fecha)} · ${esc(x.categoria)}${x.numero ? " · " + esc(x.numero) : ""}${x.stock ? " · stock ✓" : ""}${x.docId ? " · 📄" : ""}</div></div>
       <div class="money">${eur(x.total)}</div></div>`).join("") : `<div class="empty">Sin gastos en ${mesNombre(S.mes)}</div>`;
   $("gasList").querySelectorAll(".item").forEach((el) => (el.onclick = () => editGasto(el.dataset.id)));
 }
@@ -1391,6 +1391,7 @@ function formGasto(d, titulo, ctx) {
   return `<h2>${esc(titulo)}</h2>
     ${ctx && ctx.nombre ? `<div class="muted">${esc(ctx.nombre)}</div>` : ""}
     ${ctx && ctx.foto ? `<img class="foto" src="${ctx.foto}" alt="Factura">` : ""}
+    ${ctx && ctx.docBox ? `<div id="gDocBox" class="muted" style="margin:6px 0">Cargando la factura…</div>` : ""}
     ${ctx && ctx.nota ? `<div class="warn" style="margin:6px 0">${esc(ctx.nota)}</div>` : ""}
     <label>Categoría</label><select id="gCat">${CATS.map((c) => `<option ${c === (d.categoria || "OTROS") ? "selected" : ""}>${c}</option>`).join("")}</select>
     <label>Concepto en el Excel (vacío = automático)</label><input id="gConc" value="${esc(d.concepto || "")}" placeholder="${esc(conceptoExcel(Object.assign({}, d, { concepto: "" })))}">
@@ -1450,19 +1451,49 @@ async function guardarGasto(id, d, ctx) {
     await db.ref("gastos/" + key + "/stock").set(true);
     toast(`Stock actualizado: ${pl(n, "producto", "productos")}`);
   }
-  return true;
+  return key;
+}
+/* Documento de la factura (PDF entero o foto reducida): se guarda en «fotos/» después del gasto y solo se descarga al abrirlo */
+const MAX_PDF = 1.5 * 1024 * 1024;
+async function guardarDocGasto(key, c) {
+  if (!c || !c.docId || !c.doc) return;
+  try {
+    await db.ref("fotos/" + c.docId).set(Object.assign({}, c.doc, { ts: firebase.database.ServerValue.TIMESTAMP }));
+    await db.ref("gastos/" + key + "/docId").set(c.docId);
+  } catch (e) { console.error(e); toast("Gasto guardado, pero la factura no se pudo guardar"); }
+}
+async function verDocGasto(docId) {
+  const box = $("gDocBox"); if (!box) return; // la caja de ESTE gasto (si se abre otro mientras carga, no se mezcla)
+  try {
+    const v = (await db.ref("fotos/" + docId).once("value")).val() || {};
+    if (!box.isConnected) return; // ya se cerró
+    if (typeof v.img === "string" && v.img.startsWith("data:image/jpeg;base64,")) {
+      const img = document.createElement("img"); img.className = "foto"; img.alt = "Factura"; img.src = v.img;
+      img.onclick = () => { img.style.maxHeight = img.style.maxHeight ? "" : "none"; }; // toca para verla en grande
+      box.replaceWith(img);
+    } else if (typeof v.pdf === "string" && v.pdf.startsWith("data:application/pdf;base64,")) {
+      const bin = atob(v.pdf.split(",")[1]), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const a = document.createElement("a"); a.className = "btn sec full"; a.style.margin = "6px 0"; a.target = "_blank"; a.rel = "noopener";
+      a.href = URL.createObjectURL(new Blob([u8], { type: "application/pdf" })); a.textContent = "📄 Ver la factura (PDF)";
+      box.replaceWith(a);
+    } else box.textContent = "La factura de este gasto ya no está guardada.";
+  } catch (e) { console.error(e); if (box.isConnected) box.textContent = "No se pudo cargar la factura."; }
 }
 function editGasto(id) {
   const x = S.gastos[id]; if (!x) return;
-  sheet(formGasto(x, "Gasto") + `
+  sheet(formGasto(x, "Gasto", x.docId ? { docBox: true } : null) + `
     <button class="btn full" style="margin-top:16px" id="gOk">Guardar</button>
     <button class="btn bad full" style="margin-top:8px" id="gDel">Eliminar</button>
     <button class="btn ghost full" style="margin-top:8px" id="gBack">Cerrar</button>`);
   enlazarCheck();
+  if (x.docId) verDocGasto(x.docId);
   $("gBack").onclick = closeSheet;
   $("gDel").onclick = async () => {
-    if (!confirm("¿Eliminar este gasto?" + (x.stock ? " (Las entradas de stock ya registradas no se deshacen.)" : ""))) return;
-    await db.ref("gastos/" + id).remove(); closeSheet(); toast("Eliminado");
+    if (!confirm("¿Eliminar este gasto?" + (x.docId ? " También se borrará su factura guardada." : "") + (x.stock ? " (Las entradas de stock ya registradas no se deshacen.)" : ""))) return;
+    const upd = { ["gastos/" + id]: null };
+    if (x.docId) upd["fotos/" + x.docId] = null;
+    await db.ref().update(upd); closeSheet(); toast("Eliminado");
   };
   $("gOk").onclick = async () => {
     const [d, err] = leerFormGasto(); if (err) return toast(err);
@@ -1529,6 +1560,12 @@ $("gasFiles").onchange = async (e) => {
     const item = { tipo: "gas", nombre: f.name, datos: {}, lineas: [], nota: "" };
     try {
       const esPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+      // Documento para guardarlo con el gasto: el PDF entero (si no es muy grande) o la foto reducida
+      try {
+        if (esPdf && f.size <= MAX_PDF) item.doc = { pdf: "data:application/pdf;base64," + (await aBase64(f)) };
+        else if (!esPdf) item.doc = { img: (await comprimir(f, 1400, 0.65)).dataUrl };
+      } catch (err) { console.error(err); }
+      if (item.doc) item.docId = db.ref("fotos").push().key;
       if (esPdf) {
         const lineas = await leerPdf(f);
         const texto = lineas.join("\n");
@@ -1567,6 +1604,7 @@ $("gasFiles").onchange = async (e) => {
         else item.nota = "Sin clave de IA: escribe los datos mirando la foto.";
       }
     } catch (err) { console.error(err); item.nota = "No se pudo leer automáticamente (" + err.message + "). Escribe los datos."; }
+    if (f.size > MAX_PDF && (f.type === "application/pdf" || /\.pdf$/i.test(f.name))) item.nota = [item.nota, `El PDF pesa ${(f.size / 1048576).toFixed(1).replace(".", ",")} MB: se guardan los datos pero no el documento (máx. 1,5 MB).`].filter(Boolean).join(" · ");
     completarProveedor(item.datos);
     if (!item.datos.fecha) item.datos.fecha = hoyISO();
     cola.push(item);
@@ -1586,7 +1624,9 @@ function revisarGasto(c) {
     const [d, err] = leerFormGasto(); if (err) return toast(err);
     $("gOk").disabled = true;
     try {
-      if (!(await guardarGasto(null, d, c))) { $("gOk").disabled = false; return; }
+      const key = await guardarGasto(null, d, c);
+      if (!key) { $("gOk").disabled = false; return; }
+      await guardarDocGasto(key, c);
       S.colaN++; S.cola.shift(); revisarCola();
     } catch (e) { console.error(e); toast("Error al guardar"); $("gOk").disabled = false; }
   };
