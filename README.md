@@ -180,3 +180,7 @@ La clave de IA y el histórico se conservan si la copia no los trae. Los usuario
 - Ingresos → 👥 Clientas → **Clientas nuevas por mes**: cuántas clientas nuevas hubo cada mes (mes de su primera hoja, últimos 12 meses de calendario, los vacíos con 0) y por qué vía llegaron. Las anteriores a esta opción salen como «Sin indicar». La ficha de cada clienta muestra «nos conoció por …».
 - Solo nombre y categoría de tratamiento: no guardar notas de piel, alergias ni salud. Informar a las clientas en recepción; para promociones, su permiso.
 - El Excel de Declarando no cambia.
+
+## Versión de la app
+- Al final de **Ajustes** sale «Versión AAAA-MM-DD · #nº»: la fecha y el nº del último cambio (PR) publicado. Para saber si el móvil tiene la última versión, compárala con el último PR fusionado en GitHub. Si sale una anterior: cerrar la app del todo y volver a abrirla (o recargar en Safari).
+- **En cada PR** hay que actualizar esa línea (`id="appVer"` en `index.html`) con la fecha y el nº del PR.
