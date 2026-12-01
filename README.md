@@ -162,7 +162,7 @@ La clave de IA y el histórico se conservan si la copia no los trae. Los usuario
 ## Gastos fijos y facturas que faltan
 - **Letra de la máquina** (sin factura, se paga cada mes): la app la apunta sola el día 1 de cada mes, desde que empieza la app, como gasto «LETRA MÁQUINA» marcado *fijo, sin factura*. El importe se cambia en **Ajustes → Letra de la máquina** (vacío = ya no se paga). Si ese mes ya hay una letra apuntada, no la duplica. Si se borra a propósito, no vuelve a apuntarla ese mes. Cuenta en Gastos, Resumen, Excel anual y en la lista del ZIP de la gestoría («sin factura (pago fijo)», sin marcar como falta).
 - **Gastos de cada mes** (teléfono/internet y comisiones de SumUp): si un mes cerrado no tiene ninguno apuntado, **Gastos** lo avisa («Falta apuntar: …»).
-- **Facturas que faltan**: Gastos avisa de los gastos sin la factura guardada (sin 📄). En el **Excel anual → GASTOS POR CATEGORÍA**, esas casillas salen en **amarillo fuerte**, y EMPIEZA AQUÍ lista qué falta.
+- **Amarillo en el Excel anual**: en **GASTOS POR CATEGORÍA** sale en amarillo fuerte solo lo que falta **apuntar** (teléfono / SumUp en un mes cerrado), y EMPIEZA AQUÍ lo lista. Los gastos apuntados sin el PDF en la app no se marcan en el Excel; Gastos los cuenta aparte (sin 📄) como recordatorio.
 - **NIF de Declarando**: si no hay ninguno guardado, propone la serie `FSAAAA-0001`. Escribe el primero una vez (p. ej. `FS2026-0041`) y la app sigue la serie los meses siguientes.
 
 ## Hojas B, láser y cremas
