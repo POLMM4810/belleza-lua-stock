@@ -80,7 +80,7 @@ body.sencillo #ingExport,body.sencillo #newBtn,body.sencillo #stockSeg button[da
 body.sencillo #pEdit,body.sencillo #pSep,body.sencillo #impLbl{display:none!important}
 #salirSencillo{display:none}body.sencillo #salirSencillo{display:block}
 nav button.on{color:var(--brand);font-weight:700}
-.sheet-bg{position:fixed;inset:0;overscroll-behavior:contain;background:rgba(0,0,0,.35);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet-bg{position:fixed;inset:0;overflow:hidden;background:rgba(0,0,0,.35);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--bg);width:100%;max-width:720px;max-height:92vh;max-height:92dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
 .sheet h2{margin:0 0 4px;font-size:18px}
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
@@ -527,6 +527,8 @@ function sheet(html) {
   if (S.scanner) stopScan();
   $("sheetRoot").innerHTML = `<div class="sheet-bg" id="sbg"><div class="sheet">${html}</div></div>`;
   document.body.classList.add("con-sheet");
+  // iOS antiguos ignoran overflow:hidden en body: arrastrar sobre el fondo oscuro no mueve la página
+  $("sbg").addEventListener("touchmove", (e) => { if (!e.target.closest(".sheet")) e.preventDefault(); }, { passive: false });
   $("sbg").onclick = (e) => { if (e.target.id === "sbg" && !S.cola.length) closeSheet(); };
 }
 
