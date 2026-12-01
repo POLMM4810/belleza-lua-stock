@@ -2627,13 +2627,21 @@ function solapes(ym, p, n) {
   const fin = p.n + n - 1;
   return rangosDecl(ym).filter((r) => r.pre === p.pre && p.n <= r.fin && r.ini <= fin);
 }
+/* Primer número de la serie de cada año (2026 sigue la numeración del talonario anterior, que acabó en la 40) */
+const DECL_PRIMERO = { "2026": 41 };
+function minDecl(ym, nif) {
+  const p = partesDecl(nif), y = ym.slice(0, 4), min = DECL_PRIMERO[y];
+  if (!p || !min || p.n >= min || !String(p.pre).includes(y)) return nif;
+  return fmtDecl(p, min);
+}
 $("ingExport").onclick = () => abrirExcelIngresos(S.mes);
 function abrirExcelIngresos(ym) {
   if (!ingDelMes(ym).length && !gasDelMes(ym).length) return toast("No hay datos en " + mesNombre(ym));
   const guardado = (S.cfg.declarando_mes || {})[ym];
   // Serie FSAAAA-NNNN: sigue la guardada si es del mismo año; si cambia el año, empieza en FSAAAA-0001
+  // (en 2026 la serie viene del talonario anterior y empieza en FS2026-0041: nunca propone un número menor)
   const sig = S.cfg.declarando_sig || "", ySig = (sig.match(/(\d{4})\D*\d+$/) || [])[1];
-  const prop = guardado || (sig && (!ySig || ySig === ym.slice(0, 4)) ? sig : "FS" + ym.slice(0, 4) + "-0001");
+  const prop = minDecl(ym, guardado || (sig && (!ySig || ySig === ym.slice(0, 4)) ? sig : "FS" + ym.slice(0, 4) + "-0001"));
   const nG = gruposDeclarando(ingDelMes(ym).map(([, x]) => x)).length;
   sheet(`<h2>Excel de ${esc(mesNombre(ym))}</h2>
     <p class="muted">Se generan ${pl(nG, "factura", "facturas")} para Declarando (una por día; si un día llega a ${LIMITE_DECL} €, se divide en facturas de menos de ${LIMITE_DECL} €).</p>
@@ -2654,6 +2662,7 @@ function abrirExcelIngresos(ym) {
     const primero = $("xDecl").value.trim();
     const p = partesDecl(primero);
     if (!p) return toast("El NIF debe acabar en número (p. ej. FS2026-0061)");
+    if (minDecl(ym, primero) !== primero && !confirm(`En ${ym.slice(0, 4)} la serie empieza en ${minDecl(ym, primero)}. ${primero} es anterior.\n\n¿Generar igualmente con ${primero}?`)) return;
     const sol = solapes(ym, p, nG);
     if (sol.length) {
       const libre = Math.max.apply(null, rangosDecl(ym).filter((r) => r.pre === p.pre).map((r) => r.fin)) + 1;
