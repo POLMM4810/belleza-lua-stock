@@ -1460,7 +1460,7 @@ function formGasto(d, titulo, ctx) {
   return `<h2>${esc(titulo)}</h2>
     ${ctx && ctx.nombre ? `<div class="muted">${esc(ctx.nombre)}</div>` : ""}
     ${ctx && ctx.foto ? `<img class="foto" src="${ctx.foto}" alt="Factura">` : ""}
-    ${ctx && ctx.pdfUrl ? `<a class="btn sec full" style="margin:6px 0" target="_blank" rel="noopener" href="${ctx.pdfUrl}">📄 Ver la factura (PDF)</a>` : ""}
+    ${ctx && ctx.pdfUrl ? `<a class="btn sec full" style="margin:6px 0" target="_blank" rel="noopener" href="${esc(ctx.pdfUrl)}">📄 Ver la factura (PDF)</a>` : ""}
     ${ctx && ctx.docBox ? `<div id="gDocBox" class="muted" style="margin:6px 0">Cargando la factura…</div>` : ""}
     ${ctx && ctx.nota ? `<div class="warn" style="margin:6px 0">${esc(ctx.nota)}</div>` : ""}
     <label>Categoría</label><select id="gCat">${CATS.map((c) => `<option ${c === (d.categoria || "OTROS") ? "selected" : ""}>${c}</option>`).join("")}</select>
