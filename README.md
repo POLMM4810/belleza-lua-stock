@@ -10,6 +10,7 @@ Herramienta interna: **no emite facturas ni tickets**.
 | **Ingresos** | Hojas del talonario por foto (con IA gratuita) o a mano, **con los productos vendidos** (descuentan stock en el mismo paso). Total, base, IVA, cremas y colonias del mes. Avisa de números de hoja sin registrar. Exporta el Excel del mes con el formato de Declarando |
 | **Gastos** | Facturas en PDF (se leen sin IA y sin coste) o en foto (con IA). El documento se guarda con el gasto (PDF hasta 1,5 MB o foto reducida, 📄 en la lista) y se ve al abrirlo. Recibos de autónomos y pagos de modelos 115/130/303 del banco en PDF. Gastos sin factura a mano. Totales por categoría |
 | **Stock** | Catálogo, escáner de código de barras, pedido, historial. Las facturas de Germaine y de Yodeyma dan entrada en stock automáticamente y las hojas del talonario descuentan lo vendido |
+| **Gestoría** | Lo de cada mes para Declarando y la gestoría: selector de mes (por defecto, el anterior), **Excel de ingresos del mes** (formato de siempre, serie FS editable antes de descargar) y **Gastos del mes con facturas (ZIP)**: Excel con la lista de gastos y el PDF o la foto de cada factura (`AAAA-MM-DD_Proveedor_Numero.pdf`); los que no tienen documento salen como «sin factura» |
 | **Resumen** | Resultado del mes y del año, gastos por categoría y botón **Actualizar Excel anual** (explicado y con gráficas) |
 | **Ajustes** | Clave de IA, NIF del negocio, próximo nº de Declarando, factor PVP, copia de seguridad (descargar y restaurar), histórico de años anteriores y proveedores aprendidos |
 
@@ -157,6 +158,12 @@ La clave de IA y el histórico se conservan si la copia no los trae. Los usuario
 - Las fotos se envían a Google solo si hay clave de IA. Con usuarios del EEE, Google aplica a los datos el trato de los servicios de pago (no se usan para entrenar); compruébalo en las condiciones de la API de Gemini.
 - La app no guarda las fotos: conserva el talonario y las facturas originales.
 - Los proveedores no reconocidos de serie se aprenden al guardar la primera factura (Ajustes → Proveedores aprendidos).
+
+## Hojas B, láser y cremas
+- **Hoja B** (efectivo sin factura): `origen` «B», nº 0 y sin clienta. Cuenta como ingreso, pero **nunca como factura**: en el Excel de ingresos va a la columna B (TOTAL B), sumada al último grupo de su día (o al anterior si ese día no hay facturas). Base e IVA se calculan solo con lo facturado.
+- **Láser**: tratamiento propio en la hoja. «Depilación láser» = lo cobrado en las hojas con tratamiento Láser, sin contar cremas ni colonias. Sale en Ingresos, en Resumen, en el Excel del mes («DEPILACIÓN LÁSER» y total en azul) y en el Excel anual (MES A MES).
+- **Cremas, colonias y láser** por separado en Ingresos, Resumen y Excel anual.
+- **Aviso de cremas**: si en el mes hay hojas con cremas escritas a mano que no corresponden a productos vendidos (no descuentan stock), Ingresos lo avisa con los números de hoja.
 
 ## Clientas (nombre, tratamiento y cómo nos conoció)
 - Cada hoja guarda `clienta` (nombre y apellido) y `servicios` (Facial, Corporal, Masaje, Depilación, Manos y pies, Aparatología, Otro). La IA los propone desde la foto; Miriam los confirma.

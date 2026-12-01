@@ -75,7 +75,7 @@ nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid 
 nav button{flex:1;border:0;background:none;padding:9px 0 8px;font-size:11px;color:var(--muted)}
 nav button .i{display:block;font-size:20px;line-height:1.2}
 /* Modo sencillo (móvil del centro): solo Ingresos y Stock del día a día */
-body.sencillo nav button[data-tab="tGas"],body.sencillo nav button[data-tab="tRes"],body.sencillo nav button[data-tab="tAju"],
+body.sencillo nav button[data-tab="tGas"],body.sencillo nav button[data-tab="tRes"],body.sencillo nav button[data-tab="tAju"],body.sencillo nav button[data-tab="tGes"],
 body.sencillo #ingExport,body.sencillo #newBtn,body.sencillo #stockSeg button[data-v="pedido"],body.sencillo #initBox,
 body.sencillo #pEdit,body.sencillo #pSep,body.sencillo #impLbl{display:none!important}
 #salirSencillo{display:none}body.sencillo #salirSencillo{display:block}
@@ -221,6 +221,18 @@ input[readonly]{background:#f3eeea;color:var(--muted)}
     </div>
   </section>
 
+  <!-- GESTORÍA -->
+  <section id="tGes" class="hidden">
+    <div class="card">
+      <b>Lo del mes para Declarando y la gestoría</b>
+      <div class="row" style="margin-top:8px"><div><label>Mes</label><select id="gesMes"></select></div><div><label>Año</label><select id="gesAnio"></select></div></div>
+      <div class="muted" id="gesInfo" style="margin-top:8px"></div>
+      <button class="btn full" style="margin-top:12px" id="gesIng">📊 Excel de ingresos del mes</button>
+      <button class="btn sec full" style="margin-top:8px" id="gesGas">🗂 Gastos del mes con facturas (ZIP)</button>
+      <p class="muted" style="margin:10px 0 0">El Excel de ingresos tiene el formato de siempre (una factura FS por día; si un día pasa de 400 €, se parte). El ZIP lleva la lista de gastos en Excel y el PDF o la foto de cada factura.</p>
+    </div>
+  </section>
+
   <!-- AJUSTES -->
   <section id="tAju" class="hidden">
     <div class="card">
@@ -273,6 +285,7 @@ input[readonly]{background:#f3eeea;color:var(--muted)}
   <button data-tab="tGas"><span class="i">⇣</span>Gastos</button>
   <button data-tab="tStock"><span class="i">▦</span>Stock</button>
   <button data-tab="tRes"><span class="i">∑</span>Resumen</button>
+  <button data-tab="tGes"><span class="i">✉</span>Gestoría</button>
   <button data-tab="tAju"><span class="i">⚙</span>Ajustes</button>
 </nav>
 </div>
@@ -476,13 +489,13 @@ function attach() {
     renderIng();
   });
   on("proveedores", (s) => { S.provs = s.val() || {}; renderProvs(); });
-  on("ingresos", (s) => { S.ingresos = s.val() || {}; S.ingCargado = true; renderIng(); renderRes(); renderHistorico(); });
-  on("gastos", (s) => { S.gastos = s.val() || {}; S.gasCargado = true; renderGas(); renderRes(); renderHistorico(); });
+  on("ingresos", (s) => { S.ingresos = s.val() || {}; S.ingCargado = true; renderIng(); renderRes(); renderHistorico(); if (S.tab === "tGes") renderGes(); });
+  on("gastos", (s) => { S.gastos = s.val() || {}; S.gasCargado = true; renderGas(); renderRes(); renderHistorico(); if (S.tab === "tGes") renderGes(); });
 }
 function detach() { S.listeners.forEach((r) => r.off()); S.listeners = []; S.prods = {}; S.movs = []; S.ingresos = {}; S.gastos = {}; S.provs = {}; S.cfg = {}; S.ingCargado = S.gasCargado = false; }
 
 /* ---------- NAVEGACIÓN ---------- */
-const TITULOS = { tIng: "Ingresos", tGas: "Gastos", tStock: "Stock", tRes: "Resumen", tAju: "Ajustes" };
+const TITULOS = { tIng: "Ingresos", tGas: "Gastos", tStock: "Stock", tRes: "Resumen", tGes: "Gestoría", tAju: "Ajustes" };
 document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => goTab(b.dataset.tab)));
 /* Modo sencillo: se guarda en este móvil (no en la base de datos) */
 function esSencillo() { return document.body.classList.contains("sencillo"); }
@@ -503,6 +516,7 @@ function goTab(t) {
   $("hTitle").textContent = TITULOS[t];
   show("mesBox", t === "tIng" || t === "tGas" || t === "tRes");
   if (t !== "tStock") stopScan();
+  if (t === "tGes") renderGes();
   renderHeader();
   window.scrollTo(0, 0);
 }
@@ -609,7 +623,7 @@ async function ia(prompt, mime, b64, texto) {
   const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map((p) => p.text || "").join("");
   return JSON.parse(txt.replace(/^```(json)?/i, "").replace(/```\s*$/, "").trim());
 }
-const SERVICIOS = ["Facial", "Corporal", "Masaje", "Depilación", "Manos y pies", "Aparatología", "Otro"];
+const SERVICIOS = ["Facial", "Corporal", "Masaje", "Depilación", "Láser", "Manos y pies", "Aparatología", "Otro"];
 // Cómo nos conoció la clienta (se pregunta solo al crear una clienta nueva; se guarda en la hoja como «origenCli»)
 const ORIGENES = ["Google", "Instagram", "Recomendación", "Abogados", "Calle", "Otro"];
 const PROMPT_TALONARIO = `Eres un lector de talonarios de un centro de estética en España.
@@ -622,7 +636,7 @@ Para cada hoja visible extrae:
 - colonias: suma de los importes de las líneas de colonias o perfumes (0 si no hay).
 - lineas: lista de {"concepto","unidades","importe"} con lo escrito en cada línea (importe = total de la línea; unidades = 1 si no se indica).
 - clienta: nombre y apellidos escritos tras "Sra." o "Sr." (tal cual, sin inventar; null si no hay).
-- servicios: lista con las categorías del tratamiento, elegidas SOLO de: ${SERVICIOS.map((x) => '"' + x + '"').join(", ")}. "Trata. facial", "higiene", "limpieza" → "Facial"; "Expert Jet", "radiofrecuencia", "aparatología" → "Aparatología"; "masaje" → "Masaje"; "corporal", "maderoterapia", "presoterapia" → "Corporal"; "cera", "depilación" → "Depilación"; "manicura", "pedicura" → "Manos y pies"; venta de productos sin tratamiento → []; lo que no encaje → "Otro".
+- servicios: lista con las categorías del tratamiento, elegidas SOLO de: ${SERVICIOS.map((x) => '"' + x + '"').join(", ")}. "Trata. facial", "higiene", "limpieza" → "Facial"; "Expert Jet", "radiofrecuencia", "aparatología" → "Aparatología"; "masaje" → "Masaje"; "corporal", "maderoterapia", "presoterapia" → "Corporal"; "láser", "depilación láser", "laser" → "Láser"; "cera", "depilación" (sin láser) → "Depilación"; "manicura", "pedicura" → "Manos y pies"; venta de productos sin tratamiento → []; lo que no encaje → "Otro".
 - dudas: texto breve si algo no se lee con claridad; "" si todo está claro.
 Usa null si un dato no aparece.
 Responde solo con JSON: {"hojas":[{"numero":..,"fecha":..,"total":..,"cremas":..,"colonias":..,"clienta":..,"servicios":[..],"lineas":[..],"dudas":".."}]}.
@@ -814,11 +828,16 @@ function siguienteNum() {
   return Math.max.apply(null, delDia) + 1;
 }
 
+/* Hoja B: efectivo sin factura (origen «B», nº 0). Cuenta como ingreso, pero no va a Declarando ni lleva IVA */
+const esB = (x) => !!x && x.origen === "B";
+/* Depilación láser de la hoja: lo cobrado sin contar productos, si entre sus tratamientos está «Láser» */
+const laserDe = (x) => ExcelAnual.laserDe(x);
 function totalesIng(lista) {
-  const t = { total: 0, base: 0, iva: 0, cremas: 0, colonias: 0, hojas: lista.length, dias: new Set(lista.map((x) => x.fecha)).size };
-  lista.forEach((x) => { t.total += x.total || 0; });
-  t.total = r2(t.total); t.base = r2(t.total / 1.21); t.iva = r2(t.total - t.base);
-  lista.forEach((x) => { t.cremas += x.cremas || 0; t.colonias += x.colonias || 0; });
+  const A = lista.filter((x) => !esB(x));
+  const t = { total: 0, a: 0, b: 0, base: 0, iva: 0, cremas: 0, colonias: 0, laser: 0, hojas: A.length, dias: new Set(A.map((x) => x.fecha)).size };
+  lista.forEach((x) => { if (esB(x)) t.b += x.total || 0; else t.a += x.total || 0; });
+  t.a = r2(t.a); t.b = r2(t.b); t.total = r2(t.a + t.b); t.base = r2(t.a / 1.21); t.iva = r2(t.a - t.base); // base e IVA: solo lo facturado (A)
+  lista.forEach((x) => { t.cremas += x.cremas || 0; t.colonias += x.colonias || 0; t.laser += laserDe(x); });
   Object.keys(t).forEach((k) => { if (typeof t[k] === "number") t[k] = r2(t[k]); });
   return t;
 }
@@ -826,37 +845,56 @@ function totalesIng(lista) {
 /* Agrupa por día y divide en facturas de Declarando de hasta 400 € */
 function gruposDeclarando(lista) {
   const porDia = {};
-  lista.forEach((x) => { (porDia[x.fecha] = porDia[x.fecha] || []).push(x); });
+  lista.filter((x) => !esB(x)).forEach((x) => { (porDia[x.fecha] = porDia[x.fecha] || []).push(x); });
   const grupos = [];
   Object.keys(porDia).sort().forEach((f) => {
     const hojas = porDia[f].slice().sort((a, b) => a.num - b.num);
     let g = null;
     hojas.forEach((h) => {
       if (!g || r2(g.total + (h.total || 0)) >= LIMITE_DECL) { g = { fecha: f, hojas: [], total: 0, cremas: 0, colonias: 0 }; grupos.push(g); }
-      g.hojas.push(h); g.total = r2(g.total + (h.total || 0)); g.cremas = r2(g.cremas + (h.cremas || 0)); g.colonias = r2(g.colonias + (h.colonias || 0));
+      g.hojas.push(h); g.total = r2(g.total + (h.total || 0)); g.cremas = r2(g.cremas + (h.cremas || 0)); g.colonias = r2(g.colonias + (h.colonias || 0)); g.laser = r2((g.laser || 0) + laserDe(h));
     });
   });
-  grupos.forEach((g) => { g.base = Math.round((g.total / 1.21) * 1000) / 1000; g.iva = r2(g.base * 0.21); g.excede = g.total >= LIMITE_DECL; });
+  grupos.forEach((g) => { g.base = Math.round((g.total / 1.21) * 1000) / 1000; g.iva = r2(g.base * 0.21); g.excede = g.total >= LIMITE_DECL; g.b = 0; });
+  // Hojas B (sin factura): a la columna B del último grupo de su día o, si ese día no hay facturas, del grupo anterior
+  lista.filter(esB).forEach((x) => {
+    let g = null; grupos.forEach((y) => { if (y.fecha <= (x.fecha || "")) g = y; });
+    g = g || grupos[0]; if (g) g.b = r2(g.b + (x.total || 0));
+  });
   return grupos;
 }
 
+/* Aviso: cremas escritas a mano en las hojas que no cuadran con los productos vendidos apuntados en ellas */
+function avisoCremas(lista) {
+  let mano = 0; const hojas = [];
+  lista.filter((x) => !esB(x)).forEach((x) => {
+    const lin = aLista(x.productos).filter((l) => !l.col).reduce((s, l) => s + (int(l.uds) || 0) * (Number(l.precio) || 0), 0);
+    const dif = r2((x.cremas || 0) - lin);
+    if (Math.abs(dif) >= 0.01) { mano = r2(mano + dif); hojas.push(x.num); }
+  });
+  if (!hojas.length) return "";
+  hojas.sort((a, b) => a - b);
+  return `<div class="card warn">Cremas: ${eur(totalesIng(lista).cremas)} en las hojas, pero ${eur(mano)} no corresponden a productos vendidos (no han descontado stock). Hojas Nº ${hojas.slice(0, 20).join(", ")}${hojas.length > 20 ? "…" : ""}: ábrelas y añade los productos con «+ Producto».</div>`;
+}
 function renderIng() {
   const lista = ingDelMes(S.mes).map(([id, x]) => Object.assign({ id }, x));
   const t = totalesIng(lista);
   $("ingKpis").innerHTML = [
     [eur(t.total), "Total del mes (IVA incl.)", "big"],
     [eur(t.base), "Base imponible"], [eur(t.iva), "IVA 21 %"],
-    [eur(t.cremas), "Cremas vendidas"], [eur(t.colonias), "Colonias vendidas"],
+    [eur(t.cremas), "Cremas vendidas"], [eur(t.colonias), "Colonias vendidas"], [eur(t.laser), "Depilación láser"],
+    ...(t.b ? [[eur(t.b), "B (sin factura)"]] : []),
     [t.hojas, "Hojas de talonario"], [t.dias, "Días con ingresos"]
   ].map(([v, l, c]) => `<div class="kpi ${c || ""}"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
   // Huecos de numeración (solo informativo: hojas sin registrar)
   let aviso = "";
   if (lista.length > 1) {
-    const nums = [...new Set(lista.map((x) => x.num))].sort((a, b) => a - b);
+    const nums = [...new Set(lista.filter((x) => !esB(x)).map((x) => x.num))].sort((a, b) => a - b);
     const faltan = [];
     for (let i = 1; i < nums.length; i++) { const d = nums[i] - nums[i - 1]; if (d > 1 && d < 30) for (let n = nums[i - 1] + 1; n < nums[i]; n++) faltan.push(n); }
     if (faltan.length) aviso = `<div class="card warn">Números de hoja sin registrar este mes: ${faltan.slice(0, 25).join(", ")}${faltan.length > 25 ? "…" : ""}</div>`;
   }
+  aviso += avisoCremas(lista);
   const dc = diasSinCopia();
   if (!esSencillo() && Object.keys(S.ingresos).length && (dc == null || dc > 30)) aviso += `<div class="card warn">${dc == null ? "Aún no has descargado ninguna copia de seguridad" : "Hace " + dc + " días que no descargas copia de seguridad"}: Ajustes → Copia de seguridad.</div>`;
   $("ingAviso").innerHTML = aviso;
@@ -867,7 +905,7 @@ function renderIng() {
     const hs = dias[f], tot = r2(hs.reduce((s, x) => s + (x.total || 0), 0));
     const nG = gruposDeclarando(hs).length;
     return `<div class="list"><div class="dayh"><span>${DIAS[dParse(f).getDay()]} ${fCorta(f)} · ${hs.length} hoja${hs.length > 1 ? "s" : ""}${nG > 1 ? " · " + nG + " facturas" : ""}</span><span>${eur(tot)}</span></div>
-    ${hs.map((x) => `<div class="item" data-id="${esc(x.id)}"><div class="t"><div class="d">Nº ${x.num}${x.clienta ? " · " + esc(x.clienta) : ""}</div>
+    ${hs.map((x) => `<div class="item" data-id="${esc(x.id)}"><div class="t"><div class="d">${esB(x) ? "B · sin factura" : "Nº " + x.num}${x.clienta ? " · " + esc(x.clienta) : ""}</div>
       <div class="m">${x.cremas ? "Cremas " + eur(x.cremas) : ""}${x.cremas && x.colonias ? " · " : ""}${x.colonias ? "Colonias " + eur(x.colonias) : ""}${x.fotoId ? (x.cremas || x.colonias ? " · " : "") + "📷" : ""}${aLista(x.productos).length ? (x.cremas || x.colonias || x.fotoId ? " · " : "") + "🧴 " + aLista(x.productos).reduce((s, l) => s + (int(l.uds) || 0), 0) : ""}</div></div>
       <div class="money">${eur(x.total)}</div></div>`).join("")}</div>`;
   }).join("");
@@ -2370,13 +2408,15 @@ function renderRes() {
   $("resKpis").innerHTML = [
     [eur(cur.ing.total), "Ingresos " + MESES[+S.mes.slice(5, 7) - 1].toLowerCase() + " (IVA incl.)"],
     [eur(cur.gastos), "Gastos del mes"],
-    [`<span style="color:${cur.resultado < 0 ? "var(--bad)" : "var(--ok)"}">${eur(cur.resultado)}</span>`, "Resultado del mes", "big"]
+    [`<span style="color:${cur.resultado < 0 ? "var(--bad)" : "var(--ok)"}">${eur(cur.resultado)}</span>`, "Resultado del mes", "big"],
+    [eur(cur.ing.cremas), "Cremas vendidas"], [eur(cur.ing.colonias), "Colonias vendidas"], [eur(cur.ing.laser), "Depilación láser"]
   ].map(([v, l, c]) => `<div class="kpi ${c || ""}"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
   $("resAnioTit").textContent = "Año " + y;
-  const T = meses.reduce((a, m) => ({ i: a.i + m.ing.total, b: a.b + m.ing.base, c: a.c + m.ing.cremas, g: a.g + m.gastos, r: a.r + m.resultado }), { i: 0, b: 0, c: 0, g: 0, r: 0 });
-  $("resTabla").innerHTML = `<table class="t"><tr><th>Mes</th><th>Ingresos</th><th>Cremas</th><th>Gastos</th><th>Resultado</th></tr>
-    ${meses.map((m, i) => `<tr><td>${MESES[i].slice(0, 3)}</td><td>${m.ing.total ? eur(m.ing.total) : "—"}</td><td>${m.ing.cremas ? eur(m.ing.cremas) : "—"}</td><td>${m.gastos ? eur(m.gastos) : "—"}</td><td>${m.ing.total || m.gastos ? eur(m.resultado) : "—"}</td></tr>`).join("")}
-    <tr class="tot"><td>Total</td><td>${eur(T.i)}</td><td>${eur(T.c)}</td><td>${eur(T.g)}</td><td>${eur(T.r)}</td></tr></table>
+  const T = meses.reduce((a, m) => ({ i: a.i + m.ing.total, b: a.b + m.ing.base, c: a.c + m.ing.cremas, co: a.co + m.ing.colonias, l: a.l + m.ing.laser, g: a.g + m.gastos, r: a.r + m.resultado }), { i: 0, b: 0, c: 0, co: 0, l: 0, g: 0, r: 0 });
+  const v = (n) => (n ? eur(n) : "—");
+  $("resTabla").innerHTML = `<table class="t"><tr><th>Mes</th><th>Ingresos</th><th>Cremas</th><th>Colonias</th><th>Láser</th><th>Gastos</th><th>Resultado</th></tr>
+    ${meses.map((m, i) => `<tr><td>${MESES[i].slice(0, 3)}</td><td>${v(m.ing.total)}</td><td>${v(m.ing.cremas)}</td><td>${v(m.ing.colonias)}</td><td>${v(m.ing.laser)}</td><td>${v(m.gastos)}</td><td>${m.ing.total || m.gastos ? eur(m.resultado) : "—"}</td></tr>`).join("")}
+    <tr class="tot"><td>Total</td><td>${eur(T.i)}</td><td>${eur(T.c)}</td><td>${eur(T.co)}</td><td>${eur(T.l)}</td><td>${eur(T.g)}</td><td>${eur(T.r)}</td></tr></table>
     <p class="muted" style="margin:8px 0 0">Ingresos con IVA menos gastos pagados (incluye impuestos y Seguridad Social).</p>`;
   const catsAnio = {}; CATS.forEach((c) => (catsAnio[c] = r2(meses.reduce((s, m) => s + m.cats[c], 0))));
   const usadas = CATS.filter((c) => catsAnio[c]);
@@ -2435,12 +2475,12 @@ async function excelMes(ym, primerDecl) {
   const lista = ingDelMes(ym).map(([, x]) => x);
   const grupos = gruposDeclarando(lista);
   const p = partesDecl(primerDecl);
-  const AMA = "FFFFFF00", VER = "FF92D050", ROJ = "FFFF0000";
+  const AMA = "FFFFFF00", VER = "FF92D050", ROJ = "FFFF0000", AZU = "FFBDD7EE";
   const F = (o) => Object.assign({ name: "Arial", size: 10 }, o || {});
   const relleno = (c) => ({ type: "pattern", pattern: "solid", fgColor: { argb: c } });
   const CEN = { horizontal: "center", vertical: "middle", wrapText: false }, CTOP = { horizontal: "center", vertical: "top" };
   const borde = (t, b, l, r) => { const o = {}; if (t) o.top = { style: t }; if (b) o.bottom = { style: b }; if (l) o.left = { style: l }; if (r) o.right = { style: r }; return o; };
-  const coma = (n) => String(r2(n)).replace(".", ",");
+  const coma = (n) => { const v = r2(n); return (Number.isInteger(v) ? String(v) : v.toFixed(2)).replace(".", ","); }; // «12,20€», «133€»
   const avisos = [];
 
   const anchos = { A: 10.55, B: 9.11, C: 11.78, D: 17.55, E: 44.11, F: 12.44, G: 5.44, H: 8.11, I: 11.55, J: 7.44, K: 13.0, L: 14.66, M: 17.11, N: 10.44, O: 13.33, P: 8.89, Q: 15.66, R: 12.78, S: 12.44, T: 9.89, U: 2.89, V: 8.55, W: 13.44, X: 14.55, Y: 11.44 };
@@ -2448,48 +2488,55 @@ async function excelMes(ym, primerDecl) {
   ws.getRow(1).height = 13.8;
 
   let fila = 2;
+  const COLS = 13; // la caja de cada factura va de A a M
   grupos.forEach((g, gi) => {
     const n = g.hojas.length, rs = fila, re = fila + n - 1;
     let notas = [];
     if (g.cremas) notas.push([coma(g.cremas) + "€ CREMAS", AMA]);
     if (g.colonias) notas.push([coma(g.colonias) + "€ COLONIAS", VER]);
-    if (notas.length > n) notas = [[notas.map((x) => x[0]).join(" / "), AMA]];
+    if (g.laser) notas.push(["DEPILACIÓN LÁSER", null]);
+    if (notas.length > n) notas = [[notas.map((x) => x[0]).join(" / "), notas[0][1]]];
     if (g.excede) avisos.push(`La hoja Nº ${g.hojas[0].num} (${fLarga(g.fecha)}) llega por sí sola a ${LIMITE_DECL} €: Declarando no la admitirá como factura simplificada`);
     const fecha = new Date(Date.UTC(+g.fecha.slice(0, 4), +g.fecha.slice(5, 7) - 1, +g.fecha.slice(8, 10)));
     g.hojas.forEach((h, i) => {
-      const r = fila + i;
+      const r = fila + i, top = i === 0 ? "medium" : null, bot = i === n - 1 ? "medium" : null;
       ws.getRow(r).height = 12.75;
       [1, 2].forEach((c) => { const x = ws.getCell(r, c); x.value = fecha; x.numFmt = "DD/MM/YYYY"; x.alignment = CEN; x.font = F(); });
-      const c3 = ws.getCell(r, 3); c3.value = String(h.num); c3.font = F({ bold: true }); c3.alignment = CEN;
+      const c3 = ws.getCell(r, 3); c3.value = Number(h.num); c3.font = F({ bold: true }); c3.alignment = CEN;
       const c7 = ws.getCell(r, 7); c7.value = 21; c7.alignment = CTOP; c7.font = F();
-      if (notas[i]) { const e = ws.getCell(r, 5); e.value = notas[i][0]; e.fill = relleno(notas[i][1]); e.font = F(); }
-      ws.getCell(r, 1).border = borde(i === 0 ? "medium" : "thin", i === n - 1 ? "medium" : "thin", "medium", "medium");
-      ws.getCell(r, 2).border = borde(i === 0 ? "medium" : "thin", i === n - 1 ? "medium" : "thin", "medium", "thin");
+      if (notas[i]) { const e = ws.getCell(r, 5); e.value = notas[i][0]; if (notas[i][1]) e.fill = relleno(notas[i][1]); e.font = F(); }
+      // Bordes como el Excel de siempre: caja gruesa por factura (A–M); entre filas, línea fina solo en A y B
+      for (let c = 1; c <= COLS; c++) {
+        const tb = c <= 2 ? [top || "thin", bot || "thin"] : [top, bot];
+        const izq = (c >= 1 && c <= 9) || c === 11 || c === 12 ? "medium" : null;
+        const der = c === 2 || (c >= 3 && c <= 9) || c === 12 || c === 13 ? "medium" : null;
+        ws.getCell(r, c).border = borde(tb[0], tb[1], izq, der);
+      }
     });
     const d = ws.getCell(rs, 4); d.value = p ? fmtDecl(p, p.n + gi) : ""; d.alignment = CEN; d.font = F();
-    [[6, g.base, "#,##0.000"], [9, g.iva, "#,##0.00"], [12, g.total, "#,##0.00"]].forEach(([c, v, f]) => {
+    [[6, g.base, "#,##0.000"], [9, g.iva, "#,##0.00"], [12, g.total, "#,##0.00"], [13, g.b || null, "#,##0.00"]].forEach(([c, v, f]) => {
       const x = ws.getCell(rs, c); x.value = v; x.numFmt = f; x.alignment = CEN; x.font = F({ bold: c === 12 });
     });
-    if (n > 1) [4, 6, 9, 12].forEach((c) => ws.mergeCells(rs, c, re, c));
-    ws.getCell(rs, 4).border = borde("medium", "medium", null, "thin");
-    [6, 9, 12].forEach((c) => { ws.getCell(rs, c).border = borde("medium", "medium", "thin", "thin"); });
+    if (n > 1) [4, 6, 9, 12, 13].forEach((c) => {
+      const b = ws.getCell(rs, c).border; ws.mergeCells(rs, c, re, c);
+      ws.getCell(rs, c).border = Object.assign({}, b, { bottom: { style: "medium" } });
+    });
     fila = re + 1;
   });
 
-  // Totales
+  // Totales (A = facturas; B = efectivo sin factura, nunca como factura)
   const ultima = Math.max(2, fila - 1);
-  const totalA = r2(lista.reduce((s, x) => s + (x.total || 0), 0));
-  const tb = r2(totalA / 1.21), ti = r2(totalA - tb);
   const t = totalesIng(lista);
+  const totalA = t.a, tb = t.base, ti = t.iva, totalB = t.b;
   const gas = gasDelMes(ym).map(([, x]) => x);
   const sumup = r2(gas.filter((x) => x.categoria === "SUM UP").reduce((s, x) => s + (x.total || 0), 0));
   const sr = fila;
   ws.getCell(sr, 5).value = "TOTAL EJERCICIO"; ws.getCell(sr, 5).font = F();
-  const mb = ws.getCell(sr, 13); mb.value = { formula: `SUM(M2:M${ultima})`, result: 0 }; mb.numFmt = "#,##0.00"; mb.alignment = CEN; mb.font = F();
+  const mb = ws.getCell(sr, 13); mb.value = { formula: `SUM(M2:M${ultima})`, result: totalB }; mb.numFmt = "#,##0.00"; mb.alignment = CEN; mb.font = F();
   const tr = sr + 1;
   [[6, tb], [9, ti], [12, totalA]].forEach(([c, v]) => { const x = ws.getCell(tr, c); x.value = v; x.numFmt = "#,##0.00"; x.border = borde("thin", "thin", "thin", "thin"); x.font = F(); });
   const nr = tr + 1;
-  [[`${coma(t.cremas)}€ TOTAL CREMAS VENDIDAS`, AMA], [`${coma(t.colonias)}€ TOTAL COLONIAS`, VER], [`${coma(sumup)}€ COMISIONES SUMUP`, ROJ]].forEach(([lbl, c], k) => {
+  [[`${coma(t.cremas)}€ TOTAL CREMAS VENDIDAS`, AMA], [`${coma(t.colonias)}€ TOTAL COLONIAS`, VER], [`${coma(sumup)}€ COMISIONES SUMUP`, ROJ], [`${coma(t.laser)}€ TOTAL DEPILACIÓN LÁSER`, AZU]].forEach(([lbl, c], k) => {
     const r = nr + k; ws.getRow(r).height = 18;
     ws.mergeCells(r, 16, r, 18);
     const x = ws.getCell(r, 16); x.value = lbl; x.fill = relleno(c); x.alignment = CEN; x.font = F();
@@ -2498,9 +2545,9 @@ async function excelMes(ym, primerDecl) {
   const sb = tr + 3;
   const filasTot = [
     ["TOTAL CON IVA", totalA], ["TOTAL SIN IVA", tb], ["TOTAL IVA 21%", ti],
-    ["TOTAL B", { formula: `M${sr}`, result: 0 }],
-    ["TOTAL A+B", { formula: `M${sb}+M${sb + 3}`, result: totalA }],
-    ["TOTAL NETO", { formula: `M${sb + 1}+M${sb + 3}`, result: tb }]
+    ["TOTAL B", { formula: `M${sr}`, result: totalB }],
+    ["TOTAL A+B", { formula: `M${sb}+M${sb + 3}`, result: r2(totalA + totalB) }],
+    ["TOTAL NETO", { formula: `M${sb + 1}+M${sb + 3}`, result: r2(tb + totalB) }]
   ];
   filasTot.forEach(([lbl, v], k) => {
     const a = ws.getCell(sb + k, 12); a.value = lbl; a.border = borde("thin", "thin", "thin", "thin"); a.font = F();
@@ -2525,7 +2572,7 @@ async function excelMes(ym, primerDecl) {
   const nT = ws2.getCell(tg, 14); nT.value = r2(filasG.reduce((s, x) => s + (x.total || 0), 0)); nT.font = F({ bold: true }); nT.fill = relleno(VER); nT.numFmt = '#,##0.00\\ "€"'; nT.alignment = CEN; nT.border = fino;
 
   const buf = await wb.xlsx.writeBuffer();
-  return { blob: new Blob([buf], { type: TIPO_XLSX }), grupos: grupos.length, avisos };
+  return { blob: new Blob([buf], { type: TIPO_XLSX }), grupos: grupos.length, avisos, totales: { a: totalA, b: totalB, base: tb, iva: ti, laser: t.laser, cremas: t.cremas, colonias: t.colonias } };
 }
 /* Rangos de nº de Declarando ya usados por cada mes exportado */
 function rangosDecl(excepto) {
@@ -2539,8 +2586,8 @@ function solapes(ym, p, n) {
   const fin = p.n + n - 1;
   return rangosDecl(ym).filter((r) => r.pre === p.pre && p.n <= r.fin && r.ini <= fin);
 }
-$("ingExport").onclick = () => {
-  const ym = S.mes;
+$("ingExport").onclick = () => abrirExcelIngresos(S.mes);
+function abrirExcelIngresos(ym) {
   if (!ingDelMes(ym).length && !gasDelMes(ym).length) return toast("No hay datos en " + mesNombre(ym));
   const guardado = (S.cfg.declarando_mes || {})[ym];
   const prop = guardado || S.cfg.declarando_sig || (ym.slice(0, 4) + "-00001");
@@ -2582,7 +2629,89 @@ $("ingExport").onclick = () => {
       await guardarBlob(r.blob, `MES_${MESES[+ym.slice(5, 7) - 1].toUpperCase()}_${ym.slice(0, 4)}_MIRIAM_LORENZO.xlsx`);
     } catch (e) { console.error(e); busy(); toast("Error al generar el Excel: " + e.message); }
   };
+}
+
+/* =====================================================================
+   GESTORÍA — lo del mes para Declarando / la gestoría
+   ===================================================================== */
+function mesAnterior() { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
+function gesYM() { return $("gesAnio").value + "-" + $("gesMes").value; }
+function renderGes() {
+  if (!$("gesMes").options.length) {
+    const def = mesAnterior(), y = +hoyISO().slice(0, 4);
+    $("gesMes").innerHTML = MESES.map((m, i) => `<option value="${String(i + 1).padStart(2, "0")}">${m}</option>`).join("");
+    $("gesAnio").innerHTML = [y - 2, y - 1, y, y + 1].map((a) => `<option>${a}</option>`).join("");
+    $("gesMes").value = def.slice(5, 7); $("gesAnio").value = def.slice(0, 4);
+    $("gesMes").onchange = $("gesAnio").onchange = renderGes;
+  }
+  const ym = gesYM(), ing = ingDelMes(ym).map(([, x]) => x), gas = gasDelMes(ym).map(([, x]) => x);
+  const t = totalesIng(ing), nG = gruposDeclarando(ing).length, sinDoc = gas.filter((x) => !x.docId).length;
+  $("gesInfo").innerHTML = `${esc(mesNombre(ym))}: ${pl(t.hojas, "hoja", "hojas")} → ${pl(nG, "factura", "facturas")} (${eur(t.a)})${t.b ? " · B " + eur(t.b) : ""}<br>
+    ${pl(gas.length, "gasto", "gastos")} (${eur(r2(gas.reduce((s, x) => s + (x.total || 0), 0)))})${sinDoc ? ` · <span class="warn">${sinDoc} sin factura guardada</span>` : ""}`;
+}
+$("gesIng").onclick = () => abrirExcelIngresos(gesYM());
+$("gesGas").onclick = async () => {
+  const ym = gesYM();
+  if (!gasDelMes(ym).length) return toast("No hay gastos en " + mesNombre(ym));
+  busy("Preparando gastos y facturas…");
+  try {
+    const r = await zipGastos(ym);
+    busy();
+    if (r.fallos.length) alert("No se pudieron descargar estas facturas (salen como «sin factura» en el Excel):\n" + r.fallos.join("\n"));
+    await guardarBlob(r.blob, r.nombre);
+  } catch (e) { console.error(e); busy(); toast("Error al preparar el ZIP: " + e.message); }
 };
+/* Nombre de archivo seguro: sin tildes ni símbolos */
+const limpioArchivo = (s, max) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, max || 40) || "sin-dato";
+function b64aBytes(b64) { const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8; }
+/* ZIP: Excel con la lista de gastos del mes + PDF (o foto) de cada factura, nombre AAAA-MM-DD_Proveedor_Numero.pdf */
+async function zipGastos(ym) {
+  await cargar("vendor/exceljs.min.js");
+  const gas = gasDelMes(ym).map(([id, x]) => Object.assign({ id }, x)).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || "") || (a.proveedor || "").localeCompare(b.proveedor || ""));
+  const files = [], usados = new Set(), fallos = [];
+  for (const g of gas) {
+    g.archivo = null;
+    if (!g.docId) continue;
+    try {
+      const v = (await db.ref("fotos/" + g.docId).once("value")).val() || {};
+      let bytes = null, ext = "";
+      if (typeof v.pdf === "string" && v.pdf.startsWith("data:application/pdf;base64,")) { bytes = b64aBytes(v.pdf.split(",")[1]); ext = "pdf"; }
+      else if (typeof v.img === "string" && v.img.startsWith("data:image/jpeg;base64,")) { bytes = b64aBytes(v.img.split(",")[1]); ext = "jpg"; }
+      if (!bytes) { fallos.push(`${fCorta(g.fecha)} ${g.proveedor || ""} ${g.numero || ""}`.trim()); continue; }
+      const base = `${g.fecha}_${limpioArchivo(g.proveedor)}_${limpioArchivo(g.numero, 30)}`;
+      let nombre = `${base}.${ext}`, k = 2;
+      while (usados.has(nombre)) nombre = `${base}_${k++}.${ext}`;
+      usados.add(nombre); g.archivo = nombre;
+      files.push({ name: "facturas/" + nombre, data: bytes });
+    } catch (e) { console.error(e); fallos.push(`${fCorta(g.fecha)} ${g.proveedor || ""} ${g.numero || ""}`.trim()); }
+  }
+  // Excel con la lista
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("GASTOS " + MESES[+ym.slice(5, 7) - 1].toUpperCase());
+  const F = (o) => Object.assign({ name: "Arial", size: 10 }, o || {});
+  const fino = { top: { style: "thin" }, bottom: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } };
+  ws.columns = [{ width: 12 }, { width: 34 }, { width: 13 }, { width: 18 }, { width: 18 }, { width: 12 }, { width: 11 }, { width: 12 }, { width: 46 }];
+  ws.addRow([`GASTOS ${MESES[+ym.slice(5, 7) - 1].toUpperCase()} ${ym.slice(0, 4)} · MIRIAM LORENZO`]).font = F({ bold: true, size: 12 });
+  ws.addRow([]);
+  const cab = ws.addRow(["Fecha", "Proveedor", "NIF", "Nº factura", "Categoría", "Base", "IVA", "Total", "Factura (archivo)"]);
+  cab.eachCell((c) => { c.font = F({ bold: true, color: { argb: "FFFFFFFF" } }); c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF7A4A5A" } }; c.border = fino; c.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; });
+  const r0 = ws.rowCount + 1;
+  gas.forEach((g) => {
+    const f = g.fecha ? new Date(Date.UTC(+g.fecha.slice(0, 4), +g.fecha.slice(5, 7) - 1, +g.fecha.slice(8, 10))) : null;
+    const row = ws.addRow([f, g.proveedor || "", g.nif || "", g.numero || "", g.categoria || "", g.base == null ? null : r2(g.base), g.iva == null ? null : r2(g.iva), r2(g.total || 0), g.archivo || "sin factura"]);
+    row.eachCell({ includeEmpty: true }, (c, n) => { c.font = F(); c.border = fino; if (n === 1) c.numFmt = "DD/MM/YYYY"; if (n >= 6 && n <= 8) c.numFmt = "#,##0.00"; });
+    if (!g.archivo) { const c = row.getCell(9); c.font = F({ bold: true, color: { argb: "FF9B1C1C" } }); c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFDE2E2" } }; }
+  });
+  const rN = ws.rowCount, total = r2(gas.reduce((s, x) => s + (x.total || 0), 0));
+  const tot = ws.addRow(["", "", "", "", "TOTAL DEL MES", null, null, null, ""]);
+  [6, 7, 8].forEach((n) => { const L = "FGH"[n - 6]; const v = r2(gas.reduce((s, x) => s + ((n === 6 ? x.base : n === 7 ? x.iva : x.total) || 0), 0)); tot.getCell(n).value = gas.length ? { formula: `SUM(${L}${r0}:${L}${rN})`, result: v } : 0; tot.getCell(n).numFmt = "#,##0.00"; });
+  tot.eachCell({ includeEmpty: true }, (c, n) => { if (n >= 5) { c.font = F({ bold: true }); c.border = fino; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF92D050" } }; } });
+  const sin = gas.filter((x) => !x.archivo).length;
+  ws.addRow([]); ws.addRow([`${pl(gas.length, "gasto", "gastos")} · ${sin ? sin + " sin factura" : "todos con factura"} · generado ${new Date().toLocaleDateString("es-ES")}`]).font = F({ size: 9, color: { argb: "FF6B7280" } });
+  const xlsx = new Uint8Array(await wb.xlsx.writeBuffer());
+  const mesTxt = MESES[+ym.slice(5, 7) - 1].toUpperCase();
+  files.unshift({ name: `GASTOS_${mesTxt}_${ym.slice(0, 4)}_MIRIAM_LORENZO.xlsx`, data: xlsx });
+  return { blob: new Blob([ExcelAnual.zip(files)], { type: "application/zip" }), nombre: `GASTOS_${mesTxt}_${ym.slice(0, 4)}_MIRIAM_LORENZO.zip`, total, n: gas.length, sin, fallos };
+}
 
 /* Excel anual: histórico (Excel antiguo) + lo apuntado en la app, explicado y con gráficas (excel_anual.js) */
 $("resExport").onclick = async () => {

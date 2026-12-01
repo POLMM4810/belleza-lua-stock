@@ -86,7 +86,7 @@
   function zip(files) {
     var chunks = [], central = [], off = 0, total = 0;
     files.forEach(function (f) {
-      var nb = utf8(f.name), db = utf8(f.data), crc = crc32(db);
+      var nb = utf8(f.name), db = typeof f.data === "string" ? utf8(f.data) : f.data, crc = crc32(db); // texto o bytes (PDF, JPG)
       var h = new Uint8Array(30 + nb.length), v = new DataView(h.buffer);
       v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(6, 0x0800, true); v.setUint16(8, 0, true);
       v.setUint16(10, 0, true); v.setUint16(12, 33, true); v.setUint32(14, crc, true); v.setUint32(18, db.length, true); v.setUint32(22, db.length, true);
@@ -252,7 +252,7 @@
   function modelo(o, year) {
     var H = o.hist || {}, desde = H.desde || "0000-00", now = o.nowKey;
     var hy = (H.anios || {})[String(year)] || null;
-    var M = { year: year, meses: [], ing: [], gas: [], cat: {}, catAnual: null, sinCat: [], gastosApp: [] };
+    var M = { year: year, meses: [], ing: [], gas: [], cat: {}, catAnual: null, sinCat: [], gastosApp: [], cremas: [], colonias: [], laser: [] };
     CATS.forEach(function (c) { M.cat[c[0]] = []; });
     for (var m = 0; m < 12; m++) {
       var key = year + "-" + pad(m + 1);
@@ -272,13 +272,16 @@
         var ingM = (o.ingresos || []).filter(function (x) { return String(x.fecha || "").slice(0, 7) === key; });
         var gasM = (o.gastos || []).filter(function (x) { return String(x.fecha || "").slice(0, 7) === key; });
         M.ing[m] = r2(sum(ingM.map(function (x) { return Number(x.total) || 0; })));
+        M.cremas[m] = r2(sum(ingM.map(function (x) { return Number(x.cremas) || 0; })));
+        M.colonias[m] = r2(sum(ingM.map(function (x) { return Number(x.colonias) || 0; })));
+        M.laser[m] = r2(sum(ingM.map(laserDe)));
         M.gas[m] = r2(sum(gasM.map(function (x) { return Number(x.total) || 0; })));
         mes.datos = ingM.length > 0 || gasM.length > 0;
         CATS.forEach(function (c) { M.cat[c[0]][m] = null; });
         gasM.forEach(function (g) { var k = catDeGasto(g); M.cat[k][m] = r2((M.cat[k][m] || 0) + (Number(g.total) || 0)); });
         M.sinCat[m] = 0;
         M.gastosApp = M.gastosApp.concat(gasM);
-        if (!mes.datos) { M.ing[m] = null; M.gas[m] = null; M.sinCat[m] = null; }
+        if (!mes.datos) { M.ing[m] = null; M.gas[m] = null; M.sinCat[m] = null; M.cremas[m] = M.colonias[m] = M.laser[m] = null; }
       } else {
         M.ing[m] = null; M.gas[m] = null; M.sinCat[m] = null; CATS.forEach(function (c) { M.cat[c[0]][m] = null; });
       }
@@ -288,6 +291,12 @@
       M.catAnual = {}; Object.keys(hy.cat_anual).forEach(function (lab) { var k = catDeHist(lab); M.catAnual[k] = r2((M.catAnual[k] || 0) + (hy.cat_anual[lab] || 0)); });
     }
     return M;
+  }
+  /* Depilación láser de una hoja: lo cobrado sin contar productos, si entre sus tratamientos está «Láser» */
+  function laserDe(x) {
+    var sv = x && x.servicios ? (Array.isArray(x.servicios) ? x.servicios : Object.keys(x.servicios).map(function (k) { return x.servicios[k]; })) : [];
+    if (sv.indexOf("Láser") < 0) return 0;
+    return Math.max(0, r2((Number(x.total) || 0) - (Number(x.cremas) || 0) - (Number(x.colonias) || 0)));
   }
   function hayApp(o, key) {
     return (o.ingresos || []).concat(o.gastos || []).some(function (x) { return String((x && x.fecha) || "").slice(0, 7) === key; });
@@ -330,11 +339,11 @@
 
     // ═ MES A MES ═ (la base de casi todo)
     var MM = new Sheet("MES A MES"); MM.tab = "7A4A5A"; MM.grid = false;
-    [14, 14, 14, 14, 10, 15, 15, 13, 16].forEach(function (w, i) { MM.width(i + 1, w); });
+    [14, 14, 14, 14, 10, 15, 15, 13, 16, 13, 13, 13].forEach(function (w, i) { MM.width(i + 1, w); });
     MM.put(1, 1, "Mes a mes " + year, S.title);
     MM.put(2, 1, "Lo que entra (ingresos), lo que sale (gastos) y lo que queda (beneficio) cada mes. Azul = dato; negro = cálculo.", S.sub);
     var mh = 4;
-    ["Mes", "Ingresos", "Gastos", "Beneficio", "Margen", "Beneficio acumulado", "Ingresos " + (year - 1), "Ingresos vs " + (year - 1), "Datos de"].forEach(function (h, i) { MM.put(mh, i + 1, h, S.head); });
+    ["Mes", "Ingresos", "Gastos", "Beneficio", "Margen", "Beneficio acumulado", "Ingresos " + (year - 1), "Ingresos vs " + (year - 1), "Datos de", "Cremas vendidas", "Colonias vendidas", "Depilación láser"].forEach(function (h, i) { MM.put(mh, i + 1, h, S.head); });
     MM.heights[mh] = 32; MM.freeze = [mh + 1, 2];
     var r0 = mh + 1, acum = 0, benef = [], acumV = [];
     for (var m = 0; m < 12; m++) {
@@ -350,6 +359,8 @@
       MM.put(r, 8, d && pi > 0 && ing != null ? ing / pi - 1 : null, S.pctS, d && pi > 0 ? 'IF(AND(B' + r + '<>"",G' + r + '>0),B' + r + '/G' + r + '-1,"")' : null);
       var mes = M.meses[m];
       MM.put(r, 9, mes.src === "hist" ? (d ? "Tu Excel antiguo" : "Sin datos") : mes.src === "app" ? (mes.actual ? "App (mes en curso)" : "App") : "Aún no", S.fuente);
+      // De ello: ventas de cremas y colonias y depilación láser (solo meses de la app; el Excel antiguo no lo tiene)
+      MM.put(r, 10, mes.src === "app" ? M.cremas[m] : null, S.in); MM.put(r, 11, mes.src === "app" ? M.colonias[m] : null, S.in); MM.put(r, 12, mes.src === "app" ? M.laser[m] : null, S.in);
     }
     var rT = r0 + 12, rMed = rT + 1;
     var tIng = r2(sum(M.ing)), tGas = r2(sum(M.gas)), tBen = r2(tIng - tGas), tPrev = r2(sum(P.ing.filter(function (v, i) { return conDatos[i]; })));
@@ -357,11 +368,13 @@
     MM.put(rT, 2, tIng, S.fB, "SUM(B" + r0 + ":B" + (rT - 1) + ")"); MM.put(rT, 3, tGas, S.fB, "SUM(C" + r0 + ":C" + (rT - 1) + ")");
     MM.put(rT, 4, tBen, S.fB, "B" + rT + "-C" + rT); MM.put(rT, 5, tIng > 0 ? tBen / tIng : null, S.pctB, 'IF(B' + rT + '>0,D' + rT + '/B' + rT + ',"")');
     MM.put(rT, 6, null, S.fB); MM.put(rT, 7, r2(sum(P.ing)), S.fB, "SUM(G" + r0 + ":G" + (rT - 1) + ")"); MM.put(rT, 8, null, S.fB); MM.put(rT, 9, null, S.fB);
+    [[10, M.cremas], [11, M.colonias], [12, M.laser]].forEach(function (x) { var c = col(x[0]); MM.put(rT, x[0], r2(sum(x[1])), S.fB, "SUM(" + c + r0 + ":" + c + (rT - 1) + ")"); });
     MM.put(rMed, 1, "Media al mes", S.label);
     MM.put(rMed, 2, nDatos ? tIng / nDatos : null, S.f, nDatos ? 'SUM(B' + r0 + ':B' + (rT - 1) + ')/' + nDatos : null);
     MM.put(rMed, 3, nDatos ? tGas / nDatos : null, S.f, nDatos ? 'SUM(C' + r0 + ':C' + (rT - 1) + ')/' + nDatos : null);
     MM.put(rMed, 4, nDatos ? tBen / nDatos : null, S.f, nDatos ? 'IFERROR(B' + rMed + '-C' + rMed + ',"")' : null);
     MM.put(rMed + 2, 1, "Cómo se lee: Beneficio = Ingresos − Gastos. Margen = qué parte de cada euro cobrado queda (20 % = de cada 100 € quedan 20 €). Beneficio acumulado = lo que llevas ganado en el año hasta ese mes.", S.small);
+    MM.put(rMed + 4, 1, "Cremas, colonias y depilación láser: lo vendido de cada cosa, ya incluido en Ingresos (solo meses apuntados en la app). Láser = total de las hojas con tratamiento «Láser», sin contar productos.", S.small);
     MM.put(rMed + 3, 1, "«Ingresos vs " + (year - 1) + "»: +10 % = ese mes entró un 10 % más que el mismo mes del año pasado; en rojo, menos.", S.small);
     MM.cf.push({ ref: "D" + r0 + ":D" + rT + " F" + r0 + ":F" + (rT - 1), rules: [{ f: 'AND(ISNUMBER(D' + r0 + '),D' + r0 + '<0)', dxf: DX.red }] });
     sheets.push(MM);
@@ -592,7 +605,7 @@
     return { bytes: pack(orden, ST, "Belleza Lua · Cuentas " + year), resumen: { ingresos: tIng, gastos: tGas, beneficio: tBen, meses: nDatos, ultimo: ultimo } };
   }
 
-  var api = { build: build, modelo: modelo, at: at, CATS: CATS, GRUPOS: GRUPOS, catDeGasto: catDeGasto };
+  var api = { build: build, modelo: modelo, at: at, zip: zip, laserDe: laserDe, CATS: CATS, GRUPOS: GRUPOS, catDeGasto: catDeGasto };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ExcelAnual = api;
 })(typeof window !== "undefined" ? window : globalThis);
