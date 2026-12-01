@@ -62,7 +62,12 @@
   function numStr(v) { var s = String(Number(Number(v).toFixed(10))); return s.indexOf("e") >= 0 ? Number(v).toFixed(10) : s; }
   function sum(a) { var t = 0; for (var i = 0; i < a.length; i++) t += (typeof a[i] === "number" ? a[i] : 0); return t; }
   function q(name) { return "'" + name.replace(/'/g, "''") + "'"; }
-  function at(arr, i) { if (!arr) return null; var v = arr[i]; if (v === undefined) v = arr[String(i)]; return typeof v === "number" && isFinite(v) ? v : null; }
+  // Valor del mes i (0-11). Firebase guarda los arrays como objetos si tienen huecos ({"0":..,"9":..}); también acepta números escritos como texto («1.234,56»).
+  function at(arr, i) {
+    if (!arr) return null; var v = arr[i]; if (v === undefined) v = arr[String(i)];
+    if (typeof v === "string" && /\d/.test(v)) { var t = v.replace(/[€\s]/g, ""); t = /,\d{1,2}$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, ""); v = Number(t); }
+    return typeof v === "number" && isFinite(v) ? v : null;
+  }
   function eurTxt(v) { return (Math.round(v) || 0).toLocaleString("es-ES") + " €"; }
 
   // ── ZIP (sin comprimir) ─────────────────────────────────────────────────
@@ -243,6 +248,8 @@
     for (var m = 0; m < 12; m++) {
       var key = year + "-" + pad(m + 1);
       var src = key < desde ? "hist" : (key <= now ? "app" : "futuro");
+      // Mes del histórico sin datos pero apuntado en la app: se usa la app (un mes sale de una sola fuente, nunca de las dos)
+      if (src === "hist" && !(hy && (at(hy.ingresos, m) != null || at(hy.gastos, m) != null)) && hayApp(o, key)) src = "app";
       var mes = { key: key, src: src, cerrado: key < now, actual: key === now, datos: false };
       if (src === "hist") {
         var ing = hy ? at(hy.ingresos, m) : null, gas = hy ? at(hy.gastos, m) : null;
@@ -272,6 +279,9 @@
       M.catAnual = {}; Object.keys(hy.cat_anual).forEach(function (lab) { var k = catDeHist(lab); M.catAnual[k] = r2((M.catAnual[k] || 0) + (hy.cat_anual[lab] || 0)); });
     }
     return M;
+  }
+  function hayApp(o, key) {
+    return (o.ingresos || []).concat(o.gastos || []).some(function (x) { return String((x && x.fecha) || "").slice(0, 7) === key; });
   }
   function aniosDisponibles(o) {
     var ys = Object.keys((o.hist || {}).anios || {}).map(Number);
