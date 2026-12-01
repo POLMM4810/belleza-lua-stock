@@ -591,7 +591,7 @@
     E.put(er, 1, "Número azul", ST.s({ b: 1, c: C.blue })); E.put(er, 2, "Dato que viene de la app o de tu Excel antiguo.", S.txt); er++;
     E.put(er, 1, "Número negro", ST.s({ b: 1, c: "000000" })); E.put(er, 2, "Cálculo hecho por el Excel (no hace falta tocarlo).", S.txt); er++;
     E.put(er, 1, "Casilla amarilla", S.input); E.put(er, 2, "Lo único que se puede cambiar a mano (los días de trabajo al mes).", S.txt); er++;
-    E.put(er, 1, "Amarillo fuerte", S.inF); E.put(er, 2, "En GASTOS POR CATEGORÍA: ese mes falta apuntar un gasto que se paga todos los meses (teléfono / SumUp).", S.txt); E.heights[er] = 30; er++;
+    E.put(er, 1, "Amarillo fuerte", S.inF); E.put(er, 2, "En GASTOS POR CATEGORÍA: ese mes falta apuntar un gasto que se paga todos los meses (teléfono / SumUp / cuota de autónomo).", S.txt); E.heights[er] = 30; er++;
     E.put(er, 1, "Rojo", ST.s({ b: 1, c: "9B1C1C", fill: "FDE2E2" })); E.put(er, 2, "Beneficio negativo o menos que el año anterior.", S.txt); er += 2;
     E.put(er, 1, "Cómo se actualiza", S.h2); er++;
     ["1. En la app: pestaña Resumen → elegir el año con las flechas → «Actualizar Excel anual».", "2. Guardar el archivo en Archivos (iPhone) o abrirlo con Excel. Sustituye al del mes anterior.", "3. Hazlo cada mes después de sacar el Excel de Declarando."].forEach(function (t) { E.put(er, 1, t, S.txt); E.merges.push("A" + er + ":C" + er); er++; });
