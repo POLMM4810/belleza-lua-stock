@@ -166,7 +166,8 @@ La clave de IA y el histórico se conservan si la copia no los trae. Los usuario
 - **NIF de Declarando**: si no hay ninguno guardado, propone `FSAAAA-0001`, salvo en **2026**, que sigue el talonario anterior y empieza en **`FS2026-0041`**: en 2026 nunca propone un número menor y avisa antes de generar con uno anterior. Luego la app sigue la serie los meses siguientes.
 
 ## Hojas B, láser y cremas
-- **Hoja B** (efectivo sin factura): `origen` «B», nº 0 y sin clienta. Cuenta como ingreso, pero **nunca como factura**: en el Excel de ingresos va a la columna B (TOTAL B), sumada al último grupo de su día (o al anterior si ese día no hay facturas). Base e IVA se calculan solo con lo facturado.
+- **Láser**: «Depilación» y «Láser» son lo mismo (en el centro toda la depilación es láser). Las hojas antiguas con «Depilación» cuentan como láser y el lector de fotos ya lo apunta como «Láser».
+- **Hoja B** (efectivo sin factura): se marca con la casilla **«Hoja B»** al crear o editar la hoja (queda con `origen` «B» y nº 0; desmarcarla la devuelve a hoja normal). Cuenta como ingreso, pero **nunca como factura**: en el Excel de ingresos va a la columna B (TOTAL B), sumada al último grupo de su día (o al anterior si ese día no hay facturas). Base e IVA se calculan solo con lo facturado.
 - **Láser**: tratamiento propio en la hoja. «Depilación láser» = lo cobrado en las hojas con tratamiento Láser, sin contar cremas ni colonias. Sale en Ingresos, en Resumen, en el Excel del mes («DEPILACIÓN LÁSER» y total en azul) y en el Excel anual (MES A MES).
 - **Cremas, colonias y láser** por separado en Ingresos, Resumen y Excel anual.
 - **Aviso de cremas**: si en el mes hay hojas con cremas escritas a mano que no corresponden a productos vendidos (no descuentan stock), Ingresos lo avisa con los números de hoja.

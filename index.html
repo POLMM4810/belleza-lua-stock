@@ -626,7 +626,8 @@ async function ia(prompt, mime, b64, texto) {
   const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map((p) => p.text || "").join("");
   return JSON.parse(txt.replace(/^```(json)?/i, "").replace(/```\s*$/, "").trim());
 }
-const SERVICIOS = ["Facial", "Corporal", "Masaje", "Depilación", "Láser", "Manos y pies", "Aparatología", "Otro"];
+const SERVICIOS = ["Facial", "Corporal", "Masaje", "Láser", "Manos y pies", "Aparatología", "Otro"]; // «Depilación» = «Láser» (en el centro toda la depilación es láser)
+const servNorm = (l) => [...new Set(aLista(l).map((x) => (x === "Depilación" ? "Láser" : x)))];
 // Cómo nos conoció la clienta (se pregunta solo al crear una clienta nueva; se guarda en la hoja como «origenCli»)
 const ORIGENES = ["Google", "Instagram", "Recomendación", "Abogados", "Calle", "Otro"];
 const PROMPT_TALONARIO = `Eres un lector de talonarios de un centro de estética en España.
@@ -639,7 +640,7 @@ Para cada hoja visible extrae:
 - colonias: suma de los importes de las líneas de colonias o perfumes (0 si no hay).
 - lineas: lista de {"concepto","unidades","importe"} con lo escrito en cada línea (importe = total de la línea; unidades = 1 si no se indica).
 - clienta: nombre y apellidos escritos tras "Sra." o "Sr." (tal cual, sin inventar; null si no hay).
-- servicios: lista con las categorías del tratamiento, elegidas SOLO de: ${SERVICIOS.map((x) => '"' + x + '"').join(", ")}. "Trata. facial", "higiene", "limpieza" → "Facial"; "Expert Jet", "radiofrecuencia", "aparatología" → "Aparatología"; "masaje" → "Masaje"; "corporal", "maderoterapia", "presoterapia" → "Corporal"; "láser", "depilación láser", "laser" → "Láser"; "cera", "depilación" (sin láser) → "Depilación"; "manicura", "pedicura" → "Manos y pies"; venta de productos sin tratamiento → []; lo que no encaje → "Otro".
+- servicios: lista con las categorías del tratamiento, elegidas SOLO de: ${SERVICIOS.map((x) => '"' + x + '"').join(", ")}. "Trata. facial", "higiene", "limpieza" → "Facial"; "Expert Jet", "radiofrecuencia", "aparatología" → "Aparatología"; "masaje" → "Masaje"; "corporal", "maderoterapia", "presoterapia" → "Corporal"; "láser", "depilación láser", "laser", "depilación", "depi" → "Láser"; "manicura", "pedicura" → "Manos y pies"; venta de productos sin tratamiento → []; lo que no encaje → "Otro".
 - dudas: texto breve si algo no se lee con claridad; "" si todo está claro.
 Usa null si un dato no aparece.
 Responde solo con JSON: {"hojas":[{"numero":..,"fecha":..,"total":..,"cremas":..,"colonias":..,"clienta":..,"servicios":[..],"lineas":[..],"dudas":".."}]}.
@@ -835,8 +836,8 @@ function siguienteNum() {
 
 /* Hoja B: efectivo sin factura (origen «B», nº 0). Cuenta como ingreso, pero no va a Declarando ni lleva IVA */
 const esB = (x) => !!x && x.origen === "B";
-/* Depilación láser de la hoja: lo cobrado sin contar productos, si entre sus tratamientos está «Láser» */
-const laserDe = (x) => (aLista(x && x.servicios).includes("Láser") ? Math.max(0, r2((x.total || 0) - (x.cremas || 0) - (x.colonias || 0))) : 0); // misma regla que ExcelAnual.laserDe
+/* Depilación láser de la hoja: lo cobrado sin contar productos, si entre sus tratamientos está «Láser» o «Depilación» (es lo mismo) */
+const laserDe = (x) => (servNorm(x && x.servicios).includes("Láser") ? Math.max(0, r2((x.total || 0) - (x.cremas || 0) - (x.colonias || 0))) : 0); // misma regla que ExcelAnual.laserDe
 function totalesIng(lista) {
   const A = lista.filter((x) => !esB(x));
   const t = { total: 0, a: 0, b: 0, base: 0, iva: 0, cremas: 0, colonias: 0, laser: 0, hojas: A.length, dias: new Set(A.map((x) => x.fecha)).size };
@@ -924,7 +925,8 @@ function formIngreso(d, titulo, ctx) {
     ${ctx && ctx.foto ? `<img class="foto" src="${ctx.foto}" alt="Foto de la hoja">` : ""}
     ${ctx && ctx.fotoBox ? `<div id="iFotoBox" class="muted" style="margin:6px 0">Cargando la foto…</div>` : ""}
     ${ctx && ctx.nota ? `<div class="warn" style="margin:6px 0">${esc(ctx.nota)}</div>` : ""}
-    <div class="row"><div><label>Nº de hoja</label><input id="iNum" inputmode="numeric" value="${esc(d.num == null ? "" : d.num)}"></div>
+    <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="iB" style="width:auto"${esB(d) ? " checked" : ""}> Hoja B (efectivo sin factura: no va a Declarando)</label>
+    <div class="row"><div><label>Nº de hoja</label><input id="iNum" inputmode="numeric" value="${esc(esB(d) || d.num == null ? "" : d.num)}"${esB(d) ? " disabled" : ""}></div>
     <div><label>Fecha</label><input id="iFecha" type="date" value="${esc(d.fecha || "")}"></div></div>
     <label>Total (IVA incluido)</label><input id="iTotal" inputmode="decimal" value="${d.total == null ? "" : String(d.total).replace(".", ",")}" style="font-size:22px;font-weight:700">
     ${formClienta(d, ctx && ctx.id)}
@@ -1089,7 +1091,8 @@ function leerFormIngreso() {
   else if (!$("iOrigenBox").classList.contains("hidden")) d.origenCli = FC.origen || null;
   // Recuadro oculto (no es su primera hoja): si sigue siendo la misma clienta, se conserva lo que tuviera; si es otra, se quita
   else d.origenCli = FC.orig && claveCli(d.clienta) === FC.cliOrig ? FC.orig : null;
-  const hojaB = FC.id && esB(S.ingresos[FC.id]); // hoja B (efectivo sin factura): nº 0
+  const hojaB = !!($("iB") && $("iB").checked); // hoja B (efectivo sin factura): nº 0
+  if (hojaB) { d.num = 0; d.hojaB = true; }
   if (!d.num && !hojaB) return [null, "Falta el nº de hoja"];
   if (!validISO(d.fecha)) return [null, "Fecha no válida"];
   if (!(d.total > 0)) return [null, "Falta el total"];
@@ -1125,6 +1128,8 @@ async function ajustarStock(deltas) {
 }
 /* Guarda la hoja y, en el mismo paso, sus ventas de stock. Al editar, deshace las ventas anteriores de la hoja. */
 async function guardarIngreso(id, d, origen) {
+  // Casilla «Hoja B»: marcada → origen «B» y nº 0; desmarcada en una hoja que era B → vuelve a ser normal
+  if (d.hojaB != null) { origen = d.hojaB ? "B" : origen === "B" ? "manual" : origen; delete d.hojaB; }
   const dup = origen === "B" ? null : Object.entries(S.ingresos).find(([k, x]) => k !== id && !esB(x) && x.num === d.num && Math.abs(dParse(x.fecha) - dParse(d.fecha)) < 120 * 864e5);
   if (dup && !confirm(`Ya existe la hoja Nº ${d.num} del ${fLarga(dup[1].fecha)} (${eur(dup[1].total)}). ¿Guardar también esta?`)) return false;
   const key = id || db.ref("ingresos").push().key;
@@ -1205,7 +1210,7 @@ function editIngreso(id) {
   $("iBack").onclick = closeSheet;
   $("iDel").onclick = async () => {
     const uds = aLista(x.productos).reduce((s, l) => s + (int(l.uds) || 0), 0);
-    if (!confirm("¿Eliminar la hoja Nº " + x.num + "?" + (uds ? ` Se devolverán ${uds} ud${uds === 1 ? "" : "s"} al stock.` : ""))) return;
+    if (!confirm("¿Eliminar la hoja " + (esB(x) ? "B" : "Nº " + x.num) + "?" + (uds ? ` Se devolverán ${uds} ud${uds === 1 ? "" : "s"} al stock.` : ""))) return;
     $("iDel").disabled = true;
     try { await borrarIngreso(id); closeSheet(); toast("Eliminada"); } catch (e) { console.error(e); toast("Error al eliminar"); $("iDel").disabled = false; }
   };
@@ -1216,6 +1221,9 @@ function editIngreso(id) {
   };
 }
 
+document.addEventListener("change", (e) => {
+  if (e.target && e.target.id === "iB" && $("iNum")) { $("iNum").disabled = e.target.checked; if (e.target.checked) $("iNum").value = ""; }
+});
 function hojaManual(preset) {
   const d = preset || { num: siguienteNum(), fecha: hoyISO() };
   sheet(formIngreso(d, "Nueva hoja") + `
@@ -1232,8 +1240,8 @@ function hojaManual(preset) {
     enCurso = true;
     try {
       if (!(await guardarIngreso(null, dd, "manual"))) { enCurso = false; return; }
-      toast("Hoja " + dd.num + " guardada");
-      if (seguir) hojaManual({ num: dd.num + 1, fecha: dd.fecha }); else closeSheet();
+      toast(dd.num ? "Hoja " + dd.num + " guardada" : "Hoja B guardada");
+      if (seguir) hojaManual({ num: dd.num ? dd.num + 1 : siguienteNum(), fecha: dd.fecha }); else closeSheet();
     } catch (e) { console.error(e); toast("Error al guardar"); enCurso = false; }
   };
   $("iNext").onclick = () => go(true);
@@ -1279,7 +1287,7 @@ function parecida(a, b) {
 function formClienta(d, id) {
   const o = ORIGENES.includes(d.origenCli) ? d.origenCli : null;
   // orig/cliOrig: lo que tenía la hoja al abrirla (para conservarlo si no se toca)
-  FC = { servicios: aLista(d.servicios).slice(), origen: o, id: id || null, nueva: false, orig: o, cliOrig: d.clienta ? claveCli(d.clienta) : null };
+  FC = { servicios: servNorm(d.servicios), origen: o, id: id || null, nueva: false, orig: o, cliOrig: d.clienta ? claveCli(d.clienta) : null };
   const nombres = [...nombresClientas().values()].sort((a, b) => a.localeCompare(b));
   return `<label>Clienta</label><input id="iCli" list="dlCli" autocomplete="off" autocapitalize="words" placeholder="Nombre y apellido" value="${esc(d.clienta || "")}">
     <datalist id="dlCli">${nombres.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
@@ -1327,7 +1335,7 @@ function fichasClientas() {
     f.visitas++; f.gasto = r2(f.gasto + (x.total || 0)); f.hojas.push(Object.assign({ id }, x));
     if ((x.fecha || "") >= (f.ultima || "")) { f.ultima = x.fecha; f.nombre = x.clienta; }
     if ((x.fecha || "") < (f.primera || "")) f.primera = x.fecha;
-    aLista(x.servicios).forEach((s) => (f.serv[s] = (f.serv[s] || 0) + 1));
+    servNorm(x.servicios).forEach((s) => (f.serv[s] = (f.serv[s] || 0) + 1));
     // Origen: el de la hoja más antigua que lo tenga
     if (ORIGENES.includes(x.origenCli) && (f.fOrigen == null || (x.fecha || "") < f.fOrigen)) { f.origen = x.origenCli; f.fOrigen = x.fecha || ""; }
     m.set(k, f);
@@ -1403,7 +1411,7 @@ function fichaClienta(f, filtro, q) {
     </div>
     <div class="muted" style="margin-top:6px">Clienta desde ${fCorta(f.primera)}${f.origen ? " · nos conoció por " + esc(f.origen) : ""}${servTxt(f.serv) ? " · " + esc(servTxt(f.serv)) : ""}</div>
     <div class="list" style="margin-top:8px">${hs.map((h) => `<div class="item" data-id="${esc(h.id)}"><div class="t"><div class="d">${fCorta(h.fecha)} · Nº ${h.num}</div>
-      <div class="m">${esc(aLista(h.servicios).join(", ") || "Sin tratamiento indicado")}${h.cremas || h.colonias ? " · productos " + eur((h.cremas || 0) + (h.colonias || 0)) : ""}</div></div>
+      <div class="m">${esc(servNorm(h.servicios).join(", ") || "Sin tratamiento indicado")}${h.cremas || h.colonias ? " · productos " + eur((h.cremas || 0) + (h.colonias || 0)) : ""}</div></div>
       <div class="money">${eur(h.total)}</div></div>`).join("")}</div>
     <button class="btn ghost full" style="margin-top:8px" id="cBack">Volver</button>`);
   $("cBack").onclick = () => abrirClientas(filtro, q);
@@ -1432,7 +1440,7 @@ $("ingFotos").onchange = async (e) => {
       hojas.forEach((h) => cola.push({
         tipo: "ing", foto: img.dataUrl, ...foto, origen: "foto",
         datos: { num: int(h.numero) || null, fecha: validISO(h.fecha) ? h.fecha : null, total: num(h.total), cremas: num(h.cremas) || 0, colonias: num(h.colonias) || 0,
-          clienta: nombrePropio(h.clienta) || null, servicios: aLista(h.servicios).filter((x) => SERVICIOS.includes(x)) },
+          clienta: nombrePropio(h.clienta) || null, servicios: servNorm(h.servicios).filter((x) => SERVICIOS.includes(x)) },
         sug: sugerencias(h.lineas),
         nota: [h.dudas, (h.lineas || []).map((l) => `${l.concepto || ""} ${l.importe != null ? l.importe : ""}`.trim()).filter(Boolean).join(" · ")].filter(Boolean).join(" — ")
       }));
@@ -1472,7 +1480,7 @@ function revisarCola() {
       if (!key) { $("iOk").disabled = false; return; }
       await guardarFotoHoja(key, c);
       S.colaN++; S.cola.shift();
-      if (S.cola[0] && S.cola[0].tipo === "ing" && !S.cola[0].origen) S.cola[0].datos.num = d.num + 1;
+      if (d.num && S.cola[0] && S.cola[0].tipo === "ing" && !S.cola[0].origen) S.cola[0].datos.num = d.num + 1;
       revisarCola();
     } catch (e) { console.error(e); toast("Error al guardar"); $("iOk").disabled = false; }
   };
