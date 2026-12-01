@@ -297,10 +297,10 @@
     }
     return M;
   }
-  /* Depilación láser de una hoja: lo cobrado sin contar productos, si entre sus tratamientos está «Láser» */
+  /* Depilación láser de una hoja: lo cobrado sin contar productos, si entre sus tratamientos está «Láser» o «Depilación» */
   function laserDe(x) {
     var sv = x && x.servicios ? (Array.isArray(x.servicios) ? x.servicios : Object.keys(x.servicios).map(function (k) { return x.servicios[k]; })) : [];
-    if (sv.indexOf("Láser") < 0) return 0;
+    if (sv.indexOf("Láser") < 0 && sv.indexOf("Depilación") < 0) return 0; // «Depilación» = láser
     return Math.max(0, r2((Number(x.total) || 0) - (Number(x.cremas) || 0) - (Number(x.colonias) || 0)));
   }
   function hayApp(o, key) {
