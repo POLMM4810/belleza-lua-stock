@@ -8,7 +8,7 @@ Herramienta interna: **no emite facturas ni tickets**.
 | Pestaña | Función |
 |---|---|
 | **Ingresos** | Hojas del talonario por foto (con IA gratuita) o a mano, **con los productos vendidos** (descuentan stock en el mismo paso). Total, base, IVA, cremas y colonias del mes. Avisa de números de hoja sin registrar. Exporta el Excel del mes con el formato de Declarando |
-| **Gastos** | Facturas en PDF (se leen sin IA y sin coste) o en foto (con IA). Recibos de autónomos y pagos de modelos 115/130/303 del banco en PDF. Gastos sin factura a mano. Totales por categoría |
+| **Gastos** | Facturas en PDF (se leen sin IA y sin coste) o en foto (con IA). El documento se guarda con el gasto (PDF hasta 1,5 MB o foto reducida, 📄 en la lista) y se ve al abrirlo. Recibos de autónomos y pagos de modelos 115/130/303 del banco en PDF. Gastos sin factura a mano. Totales por categoría |
 | **Stock** | Catálogo, escáner de código de barras, pedido, historial. Las facturas de Germaine y de Yodeyma dan entrada en stock automáticamente y las hojas del talonario descuentan lo vendido |
 | **Resumen** | Resultado del mes y del año, gastos por categoría y botón **Actualizar Excel anual** (explicado y con gráficas) |
 | **Ajustes** | Clave de IA, NIF del negocio, próximo nº de Declarando, factor PVP, copia de seguridad (descargar y restaurar), histórico de años anteriores y proveedores aprendidos |
