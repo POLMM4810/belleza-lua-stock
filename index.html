@@ -476,10 +476,10 @@ function attach() {
     renderIng();
   });
   on("proveedores", (s) => { S.provs = s.val() || {}; renderProvs(); });
-  on("ingresos", (s) => { S.ingresos = s.val() || {}; renderIng(); renderRes(); renderHistorico(); });
-  on("gastos", (s) => { S.gastos = s.val() || {}; renderGas(); renderRes(); renderHistorico(); });
+  on("ingresos", (s) => { S.ingresos = s.val() || {}; S.ingCargado = true; renderIng(); renderRes(); renderHistorico(); });
+  on("gastos", (s) => { S.gastos = s.val() || {}; S.gasCargado = true; renderGas(); renderRes(); renderHistorico(); });
 }
-function detach() { S.listeners.forEach((r) => r.off()); S.listeners = []; S.prods = {}; S.movs = []; S.ingresos = {}; S.gastos = {}; S.provs = {}; S.cfg = {}; }
+function detach() { S.listeners.forEach((r) => r.off()); S.listeners = []; S.prods = {}; S.movs = []; S.ingresos = {}; S.gastos = {}; S.provs = {}; S.cfg = {}; S.ingCargado = S.gasCargado = false; }
 
 /* ---------- NAVEGACIÓN ---------- */
 const TITULOS = { tIng: "Ingresos", tGas: "Gastos", tStock: "Stock", tRes: "Resumen", tAju: "Ajustes" };
@@ -760,7 +760,8 @@ const MES_TXT = (ym) => mesNombre(ym).toLowerCase();
 /* Meses anteriores a «desde» que no están en el histórico y tampoco en la app (desde el primer año del histórico) */
 function mesesSinHistorico(H) {
   if (!H || !H.anios || !/^\d{4}-\d{2}$/.test(H.desde || "")) return [];
-  const val = (a, i) => { if (!a) return null; const v = a[i] !== undefined ? a[i] : a[String(i)]; return v == null || v === "" ? null : v; };
+  if (!S.ingCargado || !S.gasCargado) return []; // hasta tener hojas y gastos no se sabe qué meses tiene la app
+  const val = ExcelAnual.at; // la misma regla que el Excel anual para decidir si un mes tiene datos
   const conApp = new Set(Object.values(S.ingresos).concat(Object.values(S.gastos)).map((x) => String((x && x.fecha) || "").slice(0, 7)));
   const out = [], y0 = Math.min(...Object.keys(H.anios).map(Number));
   for (let y = y0, m = 1; `${y}-${String(m).padStart(2, "0")}` < H.desde; m === 12 ? (y++, m = 1) : m++) {
