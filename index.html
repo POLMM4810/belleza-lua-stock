@@ -669,7 +669,7 @@ $("cfgSave").onclick = async () => {
   const f = num($("factor").value);
   if (!f || f < 1) return toast("Factor no válido");
   const decl = $("cfgDecl").value.trim();
-  if (decl && !/\d+$/.test(decl)) return toast("El nº de Declarando debe acabar en número");
+  if (decl && !/\d+$/.test(decl)) return toast("El NIF de factura debe acabar en número (p. ej. FS2026-0061)");
   const letra = $("cfgLetra").value.trim() ? num($("cfgLetra").value) : 0;
   if (letra == null || letra < 0) return toast("Importe de la letra no válido");
   await db.ref("config").update({ factor: f, nif_propio: $("cfgNif").value.trim().toUpperCase(), declarando_sig: decl, fijo_letra: r2(letra) });
@@ -1509,17 +1509,19 @@ function asegurarFijos() {
   const clave = mesesApp().join(",") + "|" + imp; if (fijosHechos === clave) return; fijosHechos = clave;
   const omit = S.cfg.fijos_omitidos || {}, upd = {};
   mesesApp().forEach((ym) => {
-    if (omit[ym + "_LETRA"] || gasDelMes(ym).some(([, x]) => x.categoria === "LETRA MÁQUINA")) return;
+    if (omit[ym + "_LETRA"] || S.gastos["fijo-LETRA-" + ym] || gasDelMes(ym).some(([, x]) => x.categoria === "LETRA MÁQUINA")) return; // si existe (aunque se haya editado), no se toca
     upd["gastos/fijo-LETRA-" + ym] = { fecha: ym + "-01", categoria: "LETRA MÁQUINA", proveedor: "Letra máquina Expert Jet", concepto: "LETRA EXPERT JET",
       base: null, iva: null, total: imp, fijo: true, email: S.user.email, ts: firebase.database.ServerValue.TIMESTAMP };
   });
   if (Object.keys(upd).length) db.ref().update(upd).catch((e) => { console.error(e); fijosHechos = ""; });
 }
+/* ¿Le falta la factura a este gasto? No a los fijos ni a lo que nunca trae factura (Seguridad Social, modelos, basura, letra) */
+const faltaFactura = (x) => !x.docId && !x.fijo && !SIN_FACTURA.includes(x.categoria);
 /* Lo que falta en un mes: gastos esperados sin apuntar (solo meses cerrados) y gastos sin la factura guardada */
 function faltasMes(ym) {
   const gas = gasDelMes(ym).map(([, x]) => x);
-  const cerrado = ym < hoyISO().slice(0, 7);
-  return { esperados: cerrado ? ESPERADOS.filter((c) => !gas.some((x) => x.categoria === c)) : [], sinDoc: gas.filter((x) => !x.docId && !x.fijo) };
+  const cerrado = ym < hoyISO().slice(0, 7) && ym >= mesesApp()[0]; // solo meses cerrados desde que empieza la app
+  return { esperados: cerrado ? ESPERADOS.filter((c) => !gas.some((x) => x.categoria === c)) : [], sinDoc: gas.filter(faltaFactura) };
 }
 function renderGas() {
   const q = ($("gasQ").value || "").trim();
@@ -1662,7 +1664,7 @@ function editGasto(id) {
     if (!confirm("¿Eliminar este gasto?" + (x.docId ? " También se borrará su factura guardada." : "") + (x.stock ? " (Las entradas de stock ya registradas no se deshacen.)" : ""))) return;
     const upd = { ["gastos/" + id]: null };
     if (x.docId) upd["fotos/" + x.docId] = null;
-    if (x.fijo && x.categoria === "LETRA MÁQUINA") upd["config/fijos_omitidos/" + (x.fecha || "").slice(0, 7) + "_LETRA"] = true; // no volver a apuntarla ese mes
+    if (x.fijo || x.categoria === "LETRA MÁQUINA") upd["config/fijos_omitidos/" + (x.fijo ? id.slice(-7) : (x.fecha || "").slice(0, 7)) + "_LETRA"] = true; // no volver a apuntarla ese mes
     await db.ref().update(upd); closeSheet(); toast("Eliminado");
   };
   $("gOk").onclick = async () => {
@@ -2629,7 +2631,9 @@ $("ingExport").onclick = () => abrirExcelIngresos(S.mes);
 function abrirExcelIngresos(ym) {
   if (!ingDelMes(ym).length && !gasDelMes(ym).length) return toast("No hay datos en " + mesNombre(ym));
   const guardado = (S.cfg.declarando_mes || {})[ym];
-  const prop = guardado || S.cfg.declarando_sig || ("FS" + ym.slice(0, 4) + "-0001"); // serie FSAAAA-NNNN
+  // Serie FSAAAA-NNNN: sigue la guardada si es del mismo año; si cambia el año, empieza en FSAAAA-0001
+  const sig = S.cfg.declarando_sig || "", ySig = (sig.match(/(\d{4})\D*\d+$/) || [])[1];
+  const prop = guardado || (sig && (!ySig || ySig === ym.slice(0, 4)) ? sig : "FS" + ym.slice(0, 4) + "-0001");
   const nG = gruposDeclarando(ingDelMes(ym).map(([, x]) => x)).length;
   sheet(`<h2>Excel de ${esc(mesNombre(ym))}</h2>
     <p class="muted">Se generan ${pl(nG, "factura", "facturas")} para Declarando (una por día; si un día llega a ${LIMITE_DECL} €, se divide en facturas de menos de ${LIMITE_DECL} €).</p>
@@ -2649,7 +2653,7 @@ function abrirExcelIngresos(ym) {
   $("xOk").onclick = async () => {
     const primero = $("xDecl").value.trim();
     const p = partesDecl(primero);
-    if (!p) return toast("El nº debe acabar en número (p. ej. 2026-00183)");
+    if (!p) return toast("El NIF debe acabar en número (p. ej. FS2026-0061)");
     const sol = solapes(ym, p, nG);
     if (sol.length) {
       const libre = Math.max.apply(null, rangosDecl(ym).filter((r) => r.pre === p.pre).map((r) => r.fin)) + 1;
@@ -2684,7 +2688,7 @@ function renderGes() {
     $("gesMes").onchange = $("gesAnio").onchange = renderGes;
   }
   const ym = gesYM(), ing = ingDelMes(ym).map(([, x]) => x), gas = gasDelMes(ym).map(([, x]) => x);
-  const t = totalesIng(ing), nG = gruposDeclarando(ing).length, sinDoc = gas.filter((x) => !x.docId && !x.fijo).length;
+  const t = totalesIng(ing), nG = gruposDeclarando(ing).length, sinDoc = gas.filter(faltaFactura).length;
   $("gesInfo").innerHTML = `${esc(mesNombre(ym))}: ${pl(t.hojas, "hoja", "hojas")} → ${pl(nG, "factura", "facturas")} (${eur(t.a)})${t.b ? " · B " + eur(t.b) : ""}<br>
     ${pl(gas.length, "gasto", "gastos")} (${eur(r2(gas.reduce((s, x) => s + (x.total || 0), 0)))})${sinDoc ? ` · <span class="warn">${sinDoc} sin factura guardada</span>` : ""}`;
 }
@@ -2736,15 +2740,15 @@ async function zipGastos(ym) {
   const r0 = ws.rowCount + 1;
   gas.forEach((g) => {
     const f = g.fecha ? new Date(Date.UTC(+g.fecha.slice(0, 4), +g.fecha.slice(5, 7) - 1, +g.fecha.slice(8, 10))) : null;
-    const row = ws.addRow([f, g.proveedor || "", g.nif || "", g.numero || "", g.categoria || "", g.base == null ? null : r2(g.base), g.iva == null ? null : r2(g.iva), r2(g.total || 0), g.archivo || (g.fijo ? "sin factura (pago fijo)" : "sin factura")]);
+    const row = ws.addRow([f, g.proveedor || "", g.nif || "", g.numero || "", g.categoria || "", g.base == null ? null : r2(g.base), g.iva == null ? null : r2(g.iva), r2(g.total || 0), g.archivo || (g.fijo ? "sin factura (pago fijo)" : SIN_FACTURA.includes(g.categoria) ? "sin factura (no lleva)" : "sin factura")]);
     row.eachCell({ includeEmpty: true }, (c, n) => { c.font = F(); c.border = fino; if (n === 1) c.numFmt = "DD/MM/YYYY"; if (n >= 6 && n <= 8) c.numFmt = "#,##0.00"; });
-    if (!g.archivo && !g.fijo) { const c = row.getCell(9); c.font = F({ bold: true, color: { argb: "FF9B1C1C" } }); c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFDE2E2" } }; }
+    if (!g.archivo && faltaFactura(g)) { const c = row.getCell(9); c.font = F({ bold: true, color: { argb: "FF9B1C1C" } }); c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFDE2E2" } }; }
   });
   const rN = ws.rowCount, total = r2(gas.reduce((s, x) => s + (x.total || 0), 0));
   const tot = ws.addRow(["", "", "", "", "TOTAL DEL MES", null, null, null, ""]);
   [6, 7, 8].forEach((n) => { const L = "FGH"[n - 6]; const v = r2(gas.reduce((s, x) => s + ((n === 6 ? x.base : n === 7 ? x.iva : x.total) || 0), 0)); tot.getCell(n).value = gas.length ? { formula: `SUM(${L}${r0}:${L}${rN})`, result: v } : 0; tot.getCell(n).numFmt = "#,##0.00"; });
   tot.eachCell({ includeEmpty: true }, (c, n) => { if (n >= 5) { c.font = F({ bold: true }); c.border = fino; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF92D050" } }; } });
-  const sin = gas.filter((x) => !x.archivo && !x.fijo).length;
+  const sin = gas.filter((x) => !x.archivo && faltaFactura(x)).length;
   ws.addRow([]); ws.addRow([`${pl(gas.length, "gasto", "gastos")} · ${sin ? sin + " sin factura" : "todos con factura"} · generado ${new Date().toLocaleDateString("es-ES")}`]).font = F({ size: 9, color: { argb: "FF6B7280" } });
   const xlsx = new Uint8Array(await wb.xlsx.writeBuffer());
   const mesTxt = MESES[+ym.slice(5, 7) - 1].toUpperCase();
@@ -2757,7 +2761,7 @@ $("resExport").onclick = async () => {
   const y = +S.mes.slice(0, 4);
   busy("Preparando el Excel anual…");
   try {
-    const r = ExcelAnual.build({ hist: S.cfg.historico || null, ingresos: Object.values(S.ingresos), gastos: Object.values(S.gastos), esperados: ESPERADOS,
+    const r = ExcelAnual.build({ hist: S.cfg.historico || null, ingresos: Object.values(S.ingresos), gastos: Object.values(S.gastos), esperados: ESPERADOS, sinFactura: SIN_FACTURA, inicioApp: mesesApp()[0],
       year: y, nowKey: hoyISO().slice(0, 7), generado: new Date().toLocaleDateString("es-ES") });
     busy();
     await guardarBlob(new Blob([r.bytes], { type: TIPO_XLSX }), `Belleza_Lua_Anual_${y}.xlsx`);

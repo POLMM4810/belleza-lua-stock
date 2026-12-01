@@ -283,8 +283,8 @@
         M.gastosApp = M.gastosApp.concat(gasM);
         // Falta factura: gastos sin documento guardado (menos los fijos, que no tienen) y gastos de cada mes sin apuntar (meses cerrados)
         var marca = function (k, txt) { (M.falta[k] = M.falta[k] || [])[m] = true; M.faltaTxt.push(MESES_C[m] + ": " + txt); };
-        gasM.forEach(function (g) { if (!g.docId && !g.fijo) marca(catDeGasto(g), (g.proveedor || g.categoria || "gasto") + " sin factura"); });
-        if (key < now) (o.esperados || []).forEach(function (c) {
+        gasM.forEach(function (g) { if (!g.docId && !g.fijo && (o.sinFactura || []).indexOf(g.categoria) < 0) marca(catDeGasto(g), (g.proveedor || g.categoria || "gasto") + " sin factura"); });
+        if (key < now && mes.datos && (!o.inicioApp || key >= o.inicioApp)) (o.esperados || []).forEach(function (c) {
           if (!gasM.some(function (g) { return g.categoria === c; })) marca(DESDE_APP[c] || "OTROS NO FACTURA", String(c).toLowerCase() + " sin apuntar");
         });
         if (!mes.datos) { M.ing[m] = null; M.gas[m] = null; M.sinCat[m] = null; M.cremas[m] = M.colonias[m] = M.laser[m] = null; }
