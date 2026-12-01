@@ -156,9 +156,11 @@ La clave de IA y el histórico se conservan si la copia no los trae. Los usuario
 - La app no guarda las fotos: conserva el talonario y las facturas originales.
 - Los proveedores no reconocidos de serie se aprenden al guardar la primera factura (Ajustes → Proveedores aprendidos).
 
-## Clientas (nombre y tratamiento)
+## Clientas (nombre, tratamiento y cómo nos conoció)
 - Cada hoja guarda `clienta` (nombre y apellido) y `servicios` (Facial, Corporal, Masaje, Depilación, Manos y pies, Aparatología, Otro). La IA los propone desde la foto; Miriam los confirma.
 - Al escribir el nombre, la app propone la clienta que ya existe si se parece («Marga Saenz» → «Margarita Sáenz») para no duplicarla.
 - Ingresos → 👥 Clientas: última visita, visitas, gasto, tratamientos y filtros «más de 60 / 90 días sin venir» (ordenadas por gasto).
+- **Cómo nos conoció** (`origenCli` en la hoja): Google, Instagram, Recomendación, Abogados, Calle u Otro. Se pregunta solo cuando el nombre es de una **clienta nueva** (en hojas a mano y en la revisión de fotos). Si no se marca, avisa antes de guardar («¿Guardar sin origen?»). Al editar una hoja que ya lo tiene, o la única hoja de una clienta antigua, se puede corregir o rellenar.
+- Ingresos → 👥 Clientas → **Clientas nuevas por mes**: cuántas clientas nuevas hubo cada mes (mes de su primera hoja, últimos 12) y por qué vía llegaron. Las anteriores a esta opción salen como «Sin indicar». La ficha de cada clienta muestra «nos conoció por …».
 - Solo nombre y categoría de tratamiento: no guardar notas de piel, alergias ni salud. Informar a las clientas en recepción; para promociones, su permiso.
 - El Excel de Declarando no cambia.

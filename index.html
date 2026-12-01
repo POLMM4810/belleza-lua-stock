@@ -602,6 +602,8 @@ async function ia(prompt, mime, b64, texto) {
   return JSON.parse(txt.replace(/^```(json)?/i, "").replace(/```\s*$/, "").trim());
 }
 const SERVICIOS = ["Facial", "Corporal", "Masaje", "Depilación", "Manos y pies", "Aparatología", "Otro"];
+// Cómo nos conoció la clienta (se pregunta solo al crear una clienta nueva; se guarda en la hoja como «origenCli»)
+const ORIGENES = ["Google", "Instagram", "Recomendación", "Abogados", "Calle", "Otro"];
 const PROMPT_TALONARIO = `Eres un lector de talonarios de un centro de estética en España.
 La imagen muestra la matriz (la parte que queda en el talonario) de una hoja, o de varias.
 Para cada hoja visible extrae:
@@ -856,7 +858,7 @@ function formIngreso(d, titulo, ctx) {
     <div class="row"><div><label>Nº de hoja</label><input id="iNum" inputmode="numeric" value="${esc(d.num == null ? "" : d.num)}"></div>
     <div><label>Fecha</label><input id="iFecha" type="date" value="${esc(d.fecha || "")}"></div></div>
     <label>Total (IVA incluido)</label><input id="iTotal" inputmode="decimal" value="${d.total == null ? "" : String(d.total).replace(".", ",")}" style="font-size:22px;font-weight:700">
-    ${formClienta(d)}
+    ${formClienta(d, ctx && ctx.id)}
     <div class="row"><div><label>De ello, cremas</label><input id="iCremas" inputmode="decimal" value="${d.cremas ? String(d.cremas).replace(".", ",") : ""}"></div>
     <div><label>De ello, colonias</label><input id="iColonias" inputmode="decimal" value="${d.colonias ? String(d.colonias).replace(".", ",") : ""}"></div></div>
     <div class="pv">
@@ -1013,6 +1015,8 @@ function renderSug() {
 function leerFormIngreso() {
   const d = { num: int($("iNum").value), fecha: $("iFecha").value, total: r2(num($("iTotal").value)), cremas: r2(num($("iCremas").value) || 0), colonias: r2(num($("iColonias").value) || 0),
     clienta: nombrePropio($("iCli").value) || null, servicios: FC.servicios.length ? SERVICIOS.filter((x) => FC.servicios.includes(x)) : null };
+  // Origen: solo si el recuadro está a la vista (clienta nueva o hoja que ya lo tenía); si no, se borra
+  d.origenCli = d.clienta && !$("iOrigenBox").classList.contains("hidden") && FC.origen ? FC.origen : null;
   if (!d.num) return [null, "Falta el nº de hoja"];
   if (!validISO(d.fecha)) return [null, "Fecha no válida"];
   if (!(d.total > 0)) return [null, "Falta el total"];
@@ -1026,6 +1030,7 @@ function leerFormIngreso() {
     d.colonias = r2(d.productos.filter((l) => l.col).reduce((s, l) => s + l.uds * l.precio, 0));
   }
   if (d.cremas + d.colonias > d.total + 0.01) return [null, "Cremas + colonias no pueden superar el total de la hoja"];
+  if (d.clienta && FC.nueva && !FC.id && !d.origenCli && !confirm(`${d.clienta} es clienta nueva y no has marcado cómo nos conoció. ¿Guardar sin origen?`)) return [null, "Marca cómo nos conoció"];
   return [d, null];
 }
 /* Suma o resta unidades al stock de varios productos (una transacción por producto). Devuelve los que fallen. */
@@ -1107,7 +1112,7 @@ async function borrarIngreso(id) {
 
 function editIngreso(id) {
   const x = S.ingresos[id]; if (!x) return;
-  sheet(formIngreso(x, "Hoja Nº " + x.num, x.fotoId ? { fotoBox: true } : null) + `
+  sheet(formIngreso(x, "Hoja Nº " + x.num, { fotoBox: !!x.fotoId, id }) + `
     <button class="btn full" style="margin-top:16px" id="iOk">Guardar</button>
     <button class="btn bad full" style="margin-top:8px" id="iDel">Eliminar</button>
     <button class="btn ghost full" style="margin-top:8px" id="iBack">Cerrar</button>`);
@@ -1156,13 +1161,13 @@ $("ingManual").onclick = () => hojaManual();
    CLIENTAS — nombre y tipo de tratamiento de cada hoja.
    Solo nombre y categoría: nada de notas de piel, alergias ni salud.
    ===================================================================== */
-let FC = { servicios: [] };
+let FC = { servicios: [], origen: null, id: null, conOrigen: false, nueva: false };
 const nombrePropio = (s) => String(s == null ? "" : s).trim().replace(/\s+/g, " ").toLowerCase()
   .replace(/(^|[\s\-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 const claveCli = (s) => normTxt(s);
-function nombresClientas() {
-  const m = new Map(); // clave → nombre más reciente
-  Object.values(S.ingresos).filter((x) => x && x.clienta).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""))
+function nombresClientas(sinId) {
+  const m = new Map(); // clave → nombre más reciente (sinId: sin contar esa hoja, la que se está editando)
+  Object.entries(S.ingresos).filter(([k, x]) => k !== sinId && x && x.clienta).map(([, x]) => x).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""))
     .forEach((x) => m.set(claveCli(x.clienta), x.clienta));
   return m;
 }
@@ -1187,12 +1192,15 @@ function parecida(a, b) {
     if (k < 0) return false; usados.add(k); return true;
   });
 }
-function formClienta(d) {
-  FC = { servicios: aLista(d.servicios).slice() };
+function formClienta(d, id) {
+  const o = ORIGENES.includes(d.origenCli) ? d.origenCli : null;
+  // conOrigen: la hoja ya traía origen (p. ej. la primera hoja de la clienta) → se sigue enseñando para poder corregirlo
+  FC = { servicios: aLista(d.servicios).slice(), origen: o, id: id || null, conOrigen: !!o, nueva: false };
   const nombres = [...nombresClientas().values()].sort((a, b) => a.localeCompare(b));
   return `<label>Clienta</label><input id="iCli" list="dlCli" autocomplete="off" autocapitalize="words" placeholder="Nombre y apellido" value="${esc(d.clienta || "")}">
     <datalist id="dlCli">${nombres.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
     <div id="iCliSug"></div>
+    <div id="iOrigenBox" class="hidden"><label>¿Cómo nos conoció?</label><div class="chips" id="iOrigen" style="flex-wrap:wrap">${ORIGENES.map((x) => `<button type="button" class="chip${FC.origen === x ? " on" : ""}" data-o="${esc(x)}">${esc(x)}</button>`).join("")}</div></div>
     <label>Tratamiento</label><div class="chips" id="iServ" style="flex-wrap:wrap">${SERVICIOS.map((x) => `<button type="button" class="chip${FC.servicios.includes(x) ? " on" : ""}" data-s="${esc(x)}">${esc(x)}</button>`).join("")}</div>`;
 }
 function enlazarClienta() {
@@ -1202,10 +1210,16 @@ function enlazarClienta() {
     if (i >= 0) FC.servicios.splice(i, 1); else FC.servicios.push(v);
     b.classList.toggle("on", i < 0);
   }));
+  $("iOrigen").querySelectorAll("[data-o]").forEach((b) => (b.onclick = () => {
+    FC.origen = FC.origen === b.dataset.o ? null : b.dataset.o; // tocar otra vez la quita
+    $("iOrigen").querySelectorAll("[data-o]").forEach((c) => c.classList.toggle("on", c.dataset.o === FC.origen));
+  }));
   const sug = () => {
     const v = $("iCli").value.trim(), box = $("iCliSug");
+    const nombres = nombresClientas(FC.id);
+    FC.nueva = !!v && !nombres.has(claveCli(v));
+    show("iOrigenBox", !!v && (FC.nueva || FC.conOrigen));
     if (!v) { box.innerHTML = ""; return; }
-    const nombres = nombresClientas();
     if (nombres.has(claveCli(v))) { box.innerHTML = ""; return; }
     const cand = [...nombres.values()].filter((n) => parecida(v, n)).slice(0, 3);
     box.innerHTML = cand.length ? cand.map((n, i) => `<div class="sug"><div class="t">¿Es <b>${esc(n)}</b>?</div><button class="btn" data-c="${i}">Usar</button></div>`).join("")
@@ -1219,15 +1233,37 @@ function fichasClientas() {
   Object.entries(S.ingresos).forEach(([id, x]) => {
     if (!x || !x.clienta) return;
     const k = claveCli(x.clienta);
-    const f = m.get(k) || { nombre: x.clienta, visitas: 0, gasto: 0, primera: x.fecha, ultima: x.fecha, serv: {}, hojas: [] };
+    const f = m.get(k) || { nombre: x.clienta, visitas: 0, gasto: 0, primera: x.fecha, ultima: x.fecha, serv: {}, hojas: [], origen: null, fOrigen: null };
     f.visitas++; f.gasto = r2(f.gasto + (x.total || 0)); f.hojas.push(Object.assign({ id }, x));
     if ((x.fecha || "") >= (f.ultima || "")) { f.ultima = x.fecha; f.nombre = x.clienta; }
     if ((x.fecha || "") < (f.primera || "")) f.primera = x.fecha;
     aLista(x.servicios).forEach((s) => (f.serv[s] = (f.serv[s] || 0) + 1));
+    // Origen: el de la hoja más antigua que lo tenga
+    if (ORIGENES.includes(x.origenCli) && (f.fOrigen == null || (x.fecha || "") < f.fOrigen)) { f.origen = x.origenCli; f.fOrigen = x.fecha || ""; }
     m.set(k, f);
   });
   const hoy = dParse(hoyISO());
   return [...m.values()].map((f) => Object.assign(f, { dias: Math.round((hoy - dParse(f.ultima)) / 864e5) }));
+}
+/* Clientas nuevas por mes (mes de su primera hoja) y cómo nos conocieron. Últimos 12 meses con alguna. */
+function recuentoOrigen(fichas) {
+  const meses = {};
+  fichas.forEach((f) => {
+    const ym = (f.primera || "").slice(0, 7); if (!/^\d{4}-\d{2}$/.test(ym)) return;
+    const o = f.origen || "Sin indicar", m = (meses[ym] = meses[ym] || { total: 0, por: {} });
+    m.total++; m.por[o] = (m.por[o] || 0) + 1;
+  });
+  const orden = ORIGENES.concat("Sin indicar");
+  return Object.keys(meses).sort().reverse().slice(0, 12).map((ym) => ({ ym, total: meses[ym].total,
+    por: orden.filter((o) => meses[ym].por[o]).map((o) => [o, meses[ym].por[o]]) }));
+}
+function htmlRecuentoOrigen(fichas) {
+  const r = recuentoOrigen(fichas);
+  if (!r.length) return "";
+  return `<details class="card" style="margin-top:8px"><summary><b>Clientas nuevas por mes</b> · cómo nos conocieron</summary>
+    <div class="list" style="margin-top:8px">${r.map((m) => `<div class="item"><div class="t"><div class="d">${mesNombre(m.ym)}</div>
+      <div class="m">${m.por.map(([o, n]) => esc(o) + " " + n).join(" · ")}</div></div><div class="money">${pl(m.total, "nueva", "nuevas")}</div></div>`).join("")}</div>
+    <div class="muted" style="margin-top:6px">Cuenta cada clienta en el mes de su primera hoja. «Sin indicar»: no se marcó al darla de alta (o es anterior a esta opción).</div></details>`;
 }
 const servTxt = (serv) => Object.entries(serv).sort((a, b) => b[1] - a[1]).map(([s, n]) => s + (n > 1 ? " ×" + n : "")).join(", ");
 function abrirClientas(filtro, q) {
@@ -1241,11 +1277,12 @@ function abrirClientas(filtro, q) {
   sheet(`<h2>Clientas</h2>
     <div class="muted">${pl(todas.length, "clienta", "clientas")} · ${conNombre} de ${total} hojas con nombre</div>
     <div class="chips">${ch("todas", "Todas")}${ch("60", "Más de 60 días sin venir")}${ch("90", "Más de 90 días")}</div>
+    ${htmlRecuentoOrigen(todas)}
     <input id="cQ" placeholder="Buscar clienta" autocomplete="off" value="${esc(q)}">
     <div class="list" style="margin-top:8px">${l.length ? l.map((f, i) => `<div class="item" data-i="${i}"><div class="t"><div class="d">${esc(f.nombre)}</div>
       <div class="m">Última: ${fCorta(f.ultima)} (hace ${f.dias} días) · ${pl(f.visitas, "visita", "visitas")}${servTxt(f.serv) ? " · " + esc(servTxt(f.serv)) : ""}</div></div>
       <div class="money">${eur(f.gasto)}</div></div>`).join("") : `<div class="empty">${todas.length ? "Ninguna con este filtro" : "Aún no hay hojas con nombre de clienta"}</div>`}</div>
-    <p class="muted" style="margin-top:10px">Solo se guarda el nombre y el tipo de tratamiento. Las clientas deben estar informadas (cartel en recepción) y, para mandarles promociones, haber dado permiso.</p>
+    <p class="muted" style="margin-top:10px">Solo se guarda el nombre, el tipo de tratamiento y cómo nos conoció. Las clientas deben estar informadas (cartel en recepción) y, para mandarles promociones, haber dado permiso.</p>
     <button class="btn ghost full" style="margin-top:8px" id="cBack">Cerrar</button>`);
   $("cBack").onclick = closeSheet;
   $("sheetRoot").querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => abrirClientas(b.dataset.f, $("cQ").value)));
@@ -1262,7 +1299,7 @@ function fichaClienta(f, filtro, q) {
       <div class="kpi"><div class="v">${eur(f.visitas ? f.gasto / f.visitas : 0)}</div><div class="l">Ticket medio</div></div>
       <div class="kpi"><div class="v">${f.dias}</div><div class="l">Días sin venir</div></div>
     </div>
-    <div class="muted" style="margin-top:6px">Clienta desde ${fCorta(f.primera)}${servTxt(f.serv) ? " · " + esc(servTxt(f.serv)) : ""}</div>
+    <div class="muted" style="margin-top:6px">Clienta desde ${fCorta(f.primera)}${f.origen ? " · nos conoció por " + esc(f.origen) : ""}${servTxt(f.serv) ? " · " + esc(servTxt(f.serv)) : ""}</div>
     <div class="list" style="margin-top:8px">${hs.map((h) => `<div class="item" data-id="${esc(h.id)}"><div class="t"><div class="d">${fCorta(h.fecha)} · Nº ${h.num}</div>
       <div class="m">${esc(aLista(h.servicios).join(", ") || "Sin tratamiento indicado")}${h.cremas || h.colonias ? " · productos " + eur((h.cremas || 0) + (h.colonias || 0)) : ""}</div></div>
       <div class="money">${eur(h.total)}</div></div>`).join("")}</div>
