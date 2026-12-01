@@ -1016,7 +1016,10 @@ function leerFormIngreso() {
   const d = { num: int($("iNum").value), fecha: $("iFecha").value, total: r2(num($("iTotal").value)), cremas: r2(num($("iCremas").value) || 0), colonias: r2(num($("iColonias").value) || 0),
     clienta: nombrePropio($("iCli").value) || null, servicios: FC.servicios.length ? SERVICIOS.filter((x) => FC.servicios.includes(x)) : null };
   // Origen: solo si el recuadro está a la vista (clienta nueva o hoja que ya lo tenía); si no, se borra
-  d.origenCli = d.clienta && !$("iOrigenBox").classList.contains("hidden") && FC.origen ? FC.origen : null;
+  if (!d.clienta) d.origenCli = null;
+  else if (!$("iOrigenBox").classList.contains("hidden")) d.origenCli = FC.origen || null;
+  // Recuadro oculto (no es su primera hoja): si sigue siendo la misma clienta, se conserva lo que tuviera; si es otra, se quita
+  else d.origenCli = FC.orig && claveCli(d.clienta) === FC.cliOrig ? FC.orig : null;
   if (!d.num) return [null, "Falta el nº de hoja"];
   if (!validISO(d.fecha)) return [null, "Fecha no válida"];
   if (!(d.total > 0)) return [null, "Falta el total"];
@@ -1030,7 +1033,10 @@ function leerFormIngreso() {
     d.colonias = r2(d.productos.filter((l) => l.col).reduce((s, l) => s + l.uds * l.precio, 0));
   }
   if (d.cremas + d.colonias > d.total + 0.01) return [null, "Cremas + colonias no pueden superar el total de la hoja"];
-  if (d.clienta && FC.nueva && !FC.id && !d.origenCli && !confirm(`${d.clienta} es clienta nueva y no has marcado cómo nos conoció. ¿Guardar sin origen?`)) return [null, "Marca cómo nos conoció"];
+  if (d.clienta && FC.nueva && !FC.id && !d.origenCli && FC.sinOrigenOk !== claveCli(d.clienta)) {
+    if (!confirm(`${d.clienta} es clienta nueva y no has marcado cómo nos conoció. ¿Guardar sin origen?`)) return [null, "Marca cómo nos conoció"];
+    FC.sinOrigenOk = claveCli(d.clienta); // no volver a preguntarlo si luego se cancela otro aviso y se pulsa Guardar otra vez
+  }
   return [d, null];
 }
 /* Suma o resta unidades al stock de varios productos (una transacción por producto). Devuelve los que fallen. */
@@ -1104,6 +1110,14 @@ async function verFotoHoja(fotoId) {
 async function borrarIngreso(id) {
   const x = S.ingresos[id]; if (!x) return;
   const upd = { ["ingresos/" + id]: null }, deltas = {};
+  // Si la hoja guardaba cómo nos conoció la clienta, pasa a su siguiente hoja más antigua (si ninguna lo tiene)
+  if (x.clienta && x.origenCli) {
+    const otras = Object.entries(S.ingresos).filter(([k, o]) => k !== id && o && o.clienta && claveCli(o.clienta) === claveCli(x.clienta));
+    if (otras.length && !otras.some(([, o]) => o.origenCli)) {
+      otras.sort(([, a], [, b]) => (a.fecha || "").localeCompare(b.fecha || "") || (a.num || 0) - (b.num || 0));
+      upd["ingresos/" + otras[0][0] + "/origenCli"] = x.origenCli;
+    }
+  }
   if (x.fotoId && !Object.entries(S.ingresos).some(([k, o]) => k !== id && o.fotoId === x.fotoId)) upd["fotos/" + x.fotoId] = null;
   aLista(x.productos).forEach((l) => { if (l.mov) upd["movimientos/" + l.mov] = null; deltas[l.pid] = (deltas[l.pid] || 0) + (int(l.uds) || 0); });
   await db.ref().update(upd);
@@ -1161,7 +1175,7 @@ $("ingManual").onclick = () => hojaManual();
    CLIENTAS — nombre y tipo de tratamiento de cada hoja.
    Solo nombre y categoría: nada de notas de piel, alergias ni salud.
    ===================================================================== */
-let FC = { servicios: [], origen: null, id: null, conOrigen: false, nueva: false };
+let FC = { servicios: [], origen: null, id: null, nueva: false };
 const nombrePropio = (s) => String(s == null ? "" : s).trim().replace(/\s+/g, " ").toLowerCase()
   .replace(/(^|[\s\-'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 const claveCli = (s) => normTxt(s);
@@ -1194,14 +1208,20 @@ function parecida(a, b) {
 }
 function formClienta(d, id) {
   const o = ORIGENES.includes(d.origenCli) ? d.origenCli : null;
-  // conOrigen: la hoja ya traía origen (p. ej. la primera hoja de la clienta) → se sigue enseñando para poder corregirlo
-  FC = { servicios: aLista(d.servicios).slice(), origen: o, id: id || null, conOrigen: !!o, nueva: false };
+  // orig/cliOrig: lo que tenía la hoja al abrirla (para conservarlo si no se toca)
+  FC = { servicios: aLista(d.servicios).slice(), origen: o, id: id || null, nueva: false, orig: o, cliOrig: d.clienta ? claveCli(d.clienta) : null };
   const nombres = [...nombresClientas().values()].sort((a, b) => a.localeCompare(b));
   return `<label>Clienta</label><input id="iCli" list="dlCli" autocomplete="off" autocapitalize="words" placeholder="Nombre y apellido" value="${esc(d.clienta || "")}">
     <datalist id="dlCli">${nombres.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
     <div id="iCliSug"></div>
     <div id="iOrigenBox" class="hidden"><label>¿Cómo nos conoció?</label><div class="chips" id="iOrigen" style="flex-wrap:wrap">${ORIGENES.map((x) => `<button type="button" class="chip${FC.origen === x ? " on" : ""}" data-o="${esc(x)}">${esc(x)}</button>`).join("")}</div></div>
     <label>Tratamiento</label><div class="chips" id="iServ" style="flex-wrap:wrap">${SERVICIOS.map((x) => `<button type="button" class="chip${FC.servicios.includes(x) ? " on" : ""}" data-s="${esc(x)}">${esc(x)}</button>`).join("")}</div>`;
+}
+/* ¿La hoja del formulario es (o pasa a ser) la primera de esa clienta? Ahí es donde se guarda cómo nos conoció. */
+function esPrimeraHoja(nombre) {
+  const k = claveCli(nombre), f = $("iFecha").value || "", n = int($("iNum").value) || 0;
+  return !Object.entries(S.ingresos).some(([id, x]) => id !== FC.id && x && x.clienta && claveCli(x.clienta) === k
+    && ((x.fecha || "") < f || ((x.fecha || "") === f && (x.num || 0) < n)));
 }
 function enlazarClienta() {
   if (!$("iCli")) return;
@@ -1218,7 +1238,7 @@ function enlazarClienta() {
     const v = $("iCli").value.trim(), box = $("iCliSug");
     const nombres = nombresClientas(FC.id);
     FC.nueva = !!v && !nombres.has(claveCli(v));
-    show("iOrigenBox", !!v && (FC.nueva || FC.conOrigen));
+    show("iOrigenBox", !!v && (FC.nueva || esPrimeraHoja(v)));
     if (!v) { box.innerHTML = ""; return; }
     if (nombres.has(claveCli(v))) { box.innerHTML = ""; return; }
     const cand = [...nombres.values()].filter((n) => parecida(v, n)).slice(0, 3);
@@ -1226,7 +1246,7 @@ function enlazarClienta() {
       : `<div class="muted" style="margin-top:4px">Clienta nueva</div>`;
     box.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { $("iCli").value = cand[+b.dataset.c]; sug(); }));
   };
-  $("iCli").oninput = sug; sug();
+  $("iCli").oninput = sug; $("iFecha").addEventListener("change", sug); $("iNum").addEventListener("change", sug); sug();
 }
 function fichasClientas() {
   const m = new Map();
@@ -1254,16 +1274,27 @@ function recuentoOrigen(fichas) {
     m.total++; m.por[o] = (m.por[o] || 0) + 1;
   });
   const orden = ORIGENES.concat("Sin indicar");
-  return Object.keys(meses).sort().reverse().slice(0, 12).map((ym) => ({ ym, total: meses[ym].total,
-    por: orden.filter((o) => meses[ym].por[o]).map((o) => [o, meses[ym].por[o]]) }));
+  const conDatos = Object.keys(meses).sort();
+  if (!conDatos.length) return [];
+  // Últimos 12 meses de calendario (los vacíos con 0), sin ir más atrás de la primera clienta
+  const out = [], hoy = hoyISO();
+  let y = +hoy.slice(0, 4), mm = +hoy.slice(5, 7);
+  for (let i = 0; i < 12; i++) {
+    const ym = `${y}-${String(mm).padStart(2, "0")}`;
+    if (ym < conDatos[0]) break;
+    const m = meses[ym] || { total: 0, por: {} };
+    out.push({ ym, total: m.total, por: orden.filter((o) => m.por[o]).map((o) => [o, m.por[o]]) });
+    if (--mm === 0) { mm = 12; y--; }
+  }
+  return out;
 }
 function htmlRecuentoOrigen(fichas) {
   const r = recuentoOrigen(fichas);
   if (!r.length) return "";
-  return `<details class="card" style="margin-top:8px"><summary><b>Clientas nuevas por mes</b> · cómo nos conocieron</summary>
+  return `<details class="card" id="cOrig" style="margin-top:8px"${S.recOrigAbierto ? " open" : ""}><summary><b>Clientas nuevas por mes</b> · cómo nos conocieron</summary>
     <div class="list" style="margin-top:8px">${r.map((m) => `<div class="item"><div class="t"><div class="d">${mesNombre(m.ym)}</div>
-      <div class="m">${m.por.map(([o, n]) => esc(o) + " " + n).join(" · ")}</div></div><div class="money">${pl(m.total, "nueva", "nuevas")}</div></div>`).join("")}</div>
-    <div class="muted" style="margin-top:6px">Cuenta cada clienta en el mes de su primera hoja. «Sin indicar»: no se marcó al darla de alta (o es anterior a esta opción).</div></details>`;
+      <div class="m">${m.total ? m.por.map(([o, n]) => esc(o) + " " + n).join(" · ") : "Ninguna"}</div></div><div class="money">${pl(m.total, "nueva", "nuevas")}</div></div>`).join("")}</div>
+    <div class="muted" style="margin-top:6px">Últimos 12 meses. Cuenta cada clienta en el mes de su primera hoja. «Sin indicar»: no se marcó al darla de alta (o es anterior a esta opción).</div></details>`;
 }
 const servTxt = (serv) => Object.entries(serv).sort((a, b) => b[1] - a[1]).map(([s, n]) => s + (n > 1 ? " ×" + n : "")).join(", ");
 function abrirClientas(filtro, q) {
@@ -1285,6 +1316,7 @@ function abrirClientas(filtro, q) {
     <p class="muted" style="margin-top:10px">Solo se guarda el nombre, el tipo de tratamiento y cómo nos conoció. Las clientas deben estar informadas (cartel en recepción) y, para mandarles promociones, haber dado permiso.</p>
     <button class="btn ghost full" style="margin-top:8px" id="cBack">Cerrar</button>`);
   $("cBack").onclick = closeSheet;
+  if ($("cOrig")) $("cOrig").ontoggle = () => { S.recOrigAbierto = $("cOrig").open; }; // que no se cierre al filtrar o buscar
   $("sheetRoot").querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => abrirClientas(b.dataset.f, $("cQ").value)));
   let t = null;
   $("cQ").oninput = () => { clearTimeout(t); t = setTimeout(() => { const v = $("cQ").value; abrirClientas(filtro, v); const i = $("cQ"); i.focus(); i.setSelectionRange(v.length, v.length); }, 300); };
