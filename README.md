@@ -35,6 +35,8 @@ Se genera sobre `plantilla_mes.xlsx` (el Excel mensual de siempre, vacío de dat
 | GASTOS DETALLE | Cada gasto apuntado en la app |
 
 **Histórico de años anteriores:** los meses de antes de usar la app salen del Excel antiguo. Se cargan una sola vez en **Ajustes → Histórico de años anteriores → Cargar histórico…** con el archivo `historico.json` (se guarda en Firebase, en `config/historico`; no está en este repositorio porque son cifras del negocio). El archivo dice desde qué mes cuenta la app (`"desde": "2026-11"`): antes de ese mes, histórico; desde ese mes, lo apuntado en la app.
+- Si un mes anterior a `desde` no está en el histórico pero sí en la app, el Excel anual lo toma de la app (cada mes sale de una sola fuente: nunca se suman las dos).
+- Si un mes no está ni en el histórico ni en la app, **Ajustes → Histórico** avisa («⚠ Sin datos…: septiembre 2026, octubre 2026») y ese mes sale vacío en el Excel anual. Se arregla volviendo a cargar un `historico.json` que incluya esos meses.
 
 ## Archivos (súbelos todos a la raíz del repositorio)
 

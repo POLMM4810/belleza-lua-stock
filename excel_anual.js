@@ -62,7 +62,21 @@
   function numStr(v) { var s = String(Number(Number(v).toFixed(10))); return s.indexOf("e") >= 0 ? Number(v).toFixed(10) : s; }
   function sum(a) { var t = 0; for (var i = 0; i < a.length; i++) t += (typeof a[i] === "number" ? a[i] : 0); return t; }
   function q(name) { return "'" + name.replace(/'/g, "''") + "'"; }
-  function at(arr, i) { if (!arr) return null; var v = arr[i]; if (v === undefined) v = arr[String(i)]; return typeof v === "number" && isFinite(v) ? v : null; }
+  // Valor del mes i (0-11). Firebase guarda los arrays como objetos si tienen huecos ({"0":..,"9":..}); también acepta números escritos como texto («1.234,56»).
+  function at(arr, i) {
+    if (!arr) return null; var v = arr[i]; if (v === undefined) v = arr[String(i)];
+    if (typeof v === "string") v = numTexto(v);
+    return typeof v === "number" && isFinite(v) ? v : null;
+  }
+  /* Importe escrito como texto, formato español: «1.234,56», «1.234», «782,52», «4145», «-12,5 €».
+     Lo que no siga ese formato (p. ej. «1,234.56» o «—») da null: mejor vacío que una cifra inventada. */
+  function numTexto(s) {
+    var t = String(s).replace(/[€\s\u00a0]/g, "");
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+    else if (/^-?\d+(,\d+)?$/.test(t)) t = t.replace(",", ".");
+    else if (!/^-?\d+\.\d{1,2}$/.test(t)) return null; // «782.52» (punto decimal) sí; el resto, no
+    var n = Number(t); return isFinite(n) ? n : null;
+  }
   function eurTxt(v) { return (Math.round(v) || 0).toLocaleString("es-ES") + " €"; }
 
   // ── ZIP (sin comprimir) ─────────────────────────────────────────────────
@@ -243,6 +257,8 @@
     for (var m = 0; m < 12; m++) {
       var key = year + "-" + pad(m + 1);
       var src = key < desde ? "hist" : (key <= now ? "app" : "futuro");
+      // Mes del histórico sin datos pero apuntado en la app: se usa la app (un mes sale de una sola fuente, nunca de las dos)
+      if (src === "hist" && !(hy && (at(hy.ingresos, m) != null || at(hy.gastos, m) != null)) && hayApp(o, key)) src = "app";
       var mes = { key: key, src: src, cerrado: key < now, actual: key === now, datos: false };
       if (src === "hist") {
         var ing = hy ? at(hy.ingresos, m) : null, gas = hy ? at(hy.gastos, m) : null;
@@ -272,6 +288,9 @@
       M.catAnual = {}; Object.keys(hy.cat_anual).forEach(function (lab) { var k = catDeHist(lab); M.catAnual[k] = r2((M.catAnual[k] || 0) + (hy.cat_anual[lab] || 0)); });
     }
     return M;
+  }
+  function hayApp(o, key) {
+    return (o.ingresos || []).concat(o.gastos || []).some(function (x) { return String((x && x.fecha) || "").slice(0, 7) === key; });
   }
   function aniosDisponibles(o) {
     var ys = Object.keys((o.hist || {}).anios || {}).map(Number);
@@ -563,6 +582,8 @@
     var desdeTxt = H.desde ? MESES_L[+H.desde.slice(5, 7) - 1].toLowerCase() + " de " + H.desde.slice(0, 4) : null;
     E.put(er, 1, H.anios ? "Hasta " + (desdeTxt ? "antes de " + desdeTxt : "que empieza la app") + ": tu Excel antiguo (" + (H.fuente || "histórico") + "). Desde " + (desdeTxt || "entonces") + ": lo apuntado en la app." : "Todo sale de lo apuntado en la app (no se ha cargado el histórico de años anteriores).", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 30; er++;
     var huecos = []; ys.forEach(function (y) { Ymod[y].meses.forEach(function (x, i) { if (x.src === "hist" && !x.datos) huecos.push(MESES_C[i] + " " + y); }); });
+    var deApp = []; ys.forEach(function (y) { Ymod[y].meses.forEach(function (x, i) { if (x.src === "app" && H.desde && x.key < H.desde) deApp.push(MESES_C[i] + " " + y); }); });
+    if (deApp.length) { E.put(er, 1, "Meses que no estaban en el Excel antiguo y salen de la app: " + deApp.join(", ") + ".", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 30; er++; }
     if (huecos.length) { E.put(er, 1, "Meses sin datos en el Excel antiguo: " + huecos.join(", ") + ". Salen vacíos.", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 30; er++; }
     var difs = []; ys.forEach(function (y) { Ymod[y].sinCat.forEach(function (v, i) { if (v && Math.abs(v) >= 0.05 && Ymod[y].meses[i].src === "hist") difs.push(MESES_C[i] + " " + y + " (" + (v > 0 ? "+" : "") + String(v).replace(".", ",") + " €)"); }); });
     if (difs.length) { E.put(er, 1, "En tu Excel antiguo, el gasto total de algunos meses no coincide con la suma de sus categorías: " + difs.join(", ") + ". En GASTOS POR CATEGORÍA esa diferencia sale como «Sin clasificar» para que los totales sean los tuyos.", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 44; er++; }
@@ -571,7 +592,7 @@
     return { bytes: pack(orden, ST, "Belleza Lua · Cuentas " + year), resumen: { ingresos: tIng, gastos: tGas, beneficio: tBen, meses: nDatos, ultimo: ultimo } };
   }
 
-  var api = { build: build, modelo: modelo, CATS: CATS, GRUPOS: GRUPOS, catDeGasto: catDeGasto };
+  var api = { build: build, modelo: modelo, at: at, CATS: CATS, GRUPOS: GRUPOS, catDeGasto: catDeGasto };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ExcelAnual = api;
 })(typeof window !== "undefined" ? window : globalThis);
