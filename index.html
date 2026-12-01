@@ -476,8 +476,8 @@ function attach() {
     renderIng();
   });
   on("proveedores", (s) => { S.provs = s.val() || {}; renderProvs(); });
-  on("ingresos", (s) => { S.ingresos = s.val() || {}; renderIng(); renderRes(); });
-  on("gastos", (s) => { S.gastos = s.val() || {}; renderGas(); renderRes(); });
+  on("ingresos", (s) => { S.ingresos = s.val() || {}; renderIng(); renderRes(); renderHistorico(); });
+  on("gastos", (s) => { S.gastos = s.val() || {}; renderGas(); renderRes(); renderHistorico(); });
 }
 function detach() { S.listeners.forEach((r) => r.off()); S.listeners = []; S.prods = {}; S.movs = []; S.ingresos = {}; S.gastos = {}; S.provs = {}; S.cfg = {}; }
 
@@ -757,10 +757,25 @@ $("bkFile").onchange = async (e) => {
 };
 /* Histórico de años anteriores (Excel antiguo) para el Excel anual */
 const MES_TXT = (ym) => mesNombre(ym).toLowerCase();
+/* Meses anteriores a «desde» que no están en el histórico y tampoco en la app (desde el primer año del histórico) */
+function mesesSinHistorico(H) {
+  if (!H || !H.anios || !/^\d{4}-\d{2}$/.test(H.desde || "")) return [];
+  const val = (a, i) => { if (!a) return null; const v = a[i] !== undefined ? a[i] : a[String(i)]; return v == null || v === "" ? null : v; };
+  const conApp = new Set(Object.values(S.ingresos).concat(Object.values(S.gastos)).map((x) => String((x && x.fecha) || "").slice(0, 7)));
+  const out = [], y0 = Math.min(...Object.keys(H.anios).map(Number));
+  for (let y = y0, m = 1; `${y}-${String(m).padStart(2, "0")}` < H.desde; m === 12 ? (y++, m = 1) : m++) {
+    const ym = `${y}-${String(m).padStart(2, "0")}`, a = H.anios[String(y)];
+    if (a && a.cat_anual && !a.ingresos) continue; // año con solo totales anuales
+    if (!a || (val(a.ingresos, m - 1) == null && val(a.gastos, m - 1) == null)) { if (!conApp.has(ym)) out.push(ym); }
+  }
+  return out;
+}
 function renderHistorico() {
   const H = S.cfg.historico;
-  const txt = H && H.anios ? `Histórico cargado: ${Object.keys(H.anios).sort().join(", ")} (tu Excel antiguo hasta antes de ${MES_TXT(H.desde)}; desde ${MES_TXT(H.desde)}, la app).`
+  let txt = H && H.anios ? `Histórico cargado: ${Object.keys(H.anios).sort().join(", ")} (tu Excel antiguo hasta antes de ${MES_TXT(H.desde)}; desde ${MES_TXT(H.desde)}, la app).`
     : "Sin histórico cargado: el Excel anual solo tendrá lo apuntado en la app.";
+  const faltan = mesesSinHistorico(H);
+  if (faltan.length) txt += ` ⚠ Sin datos en el histórico ni en la app: ${faltan.map(MES_TXT).join(", ")}. Saldrán vacíos en el Excel anual: vuelve a cargar el histórico con esos meses.`;
   if ($("histInfo")) $("histInfo").textContent = txt;
   if ($("resHist")) $("resHist").textContent = txt;
 }
