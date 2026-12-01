@@ -1539,7 +1539,7 @@ function renderGas() {
   const tot = r2(lista.reduce((s, x) => s + (x.total || 0), 0));
   const iva = r2(lista.reduce((s, x) => s + (x.iva || 0), 0));
   const fm = faltasMes(S.mes);
-  const avisoF = fm.esperados.length || fm.sinDoc.length ? `<div class="card warn" style="grid-column:1/-1;margin:0">${fm.esperados.length ? "Falta apuntar: " + fm.esperados.map((c) => esc(c.toLowerCase())).join(", ") + ". " : ""}${fm.sinDoc.length ? pl(fm.sinDoc.length, "gasto", "gastos") + " sin la factura guardada (sin 📄)." : ""}</div>` : "";
+  const avisoF = fm.esperados.length || fm.sinDoc.length ? `<div class="card warn" style="grid-column:1/-1;margin:0">${fm.esperados.length ? "Falta apuntar: " + fm.esperados.map((c) => esc(c.toLowerCase())).join(", ") + ". " : ""}${fm.sinDoc.length ? pl(fm.sinDoc.length, "gasto", "gastos") + " sin el PDF guardado en la app (sin 📄): si tienes la factura, súbela desde el gasto o mándala aparte a la gestoría." : ""}</div>` : "";
   $("gasKpis").innerHTML = avisoF + `<div class="kpi big"><div class="v">${eur(tot)}</div><div class="l">Gastos del mes (importe pagado)</div></div>
     <div class="kpi"><div class="v">${lista.length}</div><div class="l">Registros</div></div><div class="kpi"><div class="v">${eur(iva)}</div><div class="l">IVA soportado</div></div>`;
   const pc = porCategoria(lista);

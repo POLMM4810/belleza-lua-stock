@@ -281,9 +281,8 @@
         gasM.forEach(function (g) { var k = catDeGasto(g); M.cat[k][m] = r2((M.cat[k][m] || 0) + (Number(g.total) || 0)); });
         M.sinCat[m] = 0;
         M.gastosApp = M.gastosApp.concat(gasM);
-        // Falta factura: gastos sin documento guardado (menos los fijos, que no tienen) y gastos de cada mes sin apuntar (meses cerrados)
+        // Amarillo: solo los gastos de cada mes que no se han apuntado (meses cerrados). Un gasto apuntado sin el PDF en la app no se marca: la factura existe.
         var marca = function (k, txt) { (M.falta[k] = M.falta[k] || [])[m] = true; M.faltaTxt.push(MESES_C[m] + ": " + txt); };
-        gasM.forEach(function (g) { if (!g.docId && !g.fijo && (o.sinFactura || []).indexOf(g.categoria) < 0) marca(catDeGasto(g), (g.proveedor || g.categoria || "gasto") + " sin factura"); });
         if (key < now && mes.datos && (!o.inicioApp || key >= o.inicioApp)) (o.esperados || []).forEach(function (c) {
           if (!gasM.some(function (g) { return g.categoria === c; })) marca(DESDE_APP[c] || "OTROS NO FACTURA", String(c).toLowerCase() + " sin apuntar");
         });
@@ -592,7 +591,7 @@
     E.put(er, 1, "Número azul", ST.s({ b: 1, c: C.blue })); E.put(er, 2, "Dato que viene de la app o de tu Excel antiguo.", S.txt); er++;
     E.put(er, 1, "Número negro", ST.s({ b: 1, c: "000000" })); E.put(er, 2, "Cálculo hecho por el Excel (no hace falta tocarlo).", S.txt); er++;
     E.put(er, 1, "Casilla amarilla", S.input); E.put(er, 2, "Lo único que se puede cambiar a mano (los días de trabajo al mes).", S.txt); er++;
-    E.put(er, 1, "Amarillo fuerte", S.inF); E.put(er, 2, "En GASTOS POR CATEGORÍA: falta una factura de ese mes (gasto sin la factura guardada, o teléfono / SumUp sin apuntar).", S.txt); E.heights[er] = 30; er++;
+    E.put(er, 1, "Amarillo fuerte", S.inF); E.put(er, 2, "En GASTOS POR CATEGORÍA: ese mes falta apuntar un gasto que se paga todos los meses (teléfono / SumUp).", S.txt); E.heights[er] = 30; er++;
     E.put(er, 1, "Rojo", ST.s({ b: 1, c: "9B1C1C", fill: "FDE2E2" })); E.put(er, 2, "Beneficio negativo o menos que el año anterior.", S.txt); er += 2;
     E.put(er, 1, "Cómo se actualiza", S.h2); er++;
     ["1. En la app: pestaña Resumen → elegir el año con las flechas → «Actualizar Excel anual».", "2. Guardar el archivo en Archivos (iPhone) o abrirlo con Excel. Sustituye al del mes anterior.", "3. Hazlo cada mes después de sacar el Excel de Declarando."].forEach(function (t) { E.put(er, 1, t, S.txt); E.merges.push("A" + er + ":C" + er); er++; });
@@ -606,7 +605,7 @@
     if (deApp.length) { E.put(er, 1, "Meses que no estaban en el Excel antiguo y salen de la app: " + deApp.join(", ") + ".", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 30; er++; }
     var ft = {}, fo = []; M.faltaTxt.forEach(function (t) { if (!ft[t]) fo.push(t); ft[t] = (ft[t] || 0) + 1; });
     var fl = fo.map(function (t) { return ft[t] > 1 ? t + " ×" + ft[t] : t; });
-    if (fl.length) { E.put(er, 1, "Facturas que faltan en " + year + " (en amarillo en GASTOS POR CATEGORÍA): " + fl.slice(0, 30).join(" · ") + (fl.length > 30 ? "…" : "") + ".", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 58; er++; }
+    if (fl.length) { E.put(er, 1, "Gastos sin apuntar en " + year + " (en amarillo en GASTOS POR CATEGORÍA): " + fl.slice(0, 30).join(" · ") + (fl.length > 30 ? "…" : "") + ".", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 58; er++; }
     if (huecos.length) { E.put(er, 1, "Meses sin datos en el Excel antiguo: " + huecos.join(", ") + ". Salen vacíos.", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 30; er++; }
     var difs = []; ys.forEach(function (y) { Ymod[y].sinCat.forEach(function (v, i) { if (v && Math.abs(v) >= 0.05 && Ymod[y].meses[i].src === "hist") difs.push(MESES_C[i] + " " + y + " (" + (v > 0 ? "+" : "") + String(v).replace(".", ",") + " €)"); }); });
     if (difs.length) { E.put(er, 1, "En tu Excel antiguo, el gasto total de algunos meses no coincide con la suma de sus categorías: " + difs.join(", ") + ". En GASTOS POR CATEGORÍA esa diferencia sale como «Sin clasificar» para que los totales sean los tuyos.", S.txt); E.merges.push("A" + er + ":C" + er); E.heights[er] = 44; er++; }
